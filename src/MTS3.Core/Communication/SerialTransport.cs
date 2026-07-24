@@ -1,4 +1,5 @@
 ﻿using System.IO.Ports;
+using System.Text;
 
 namespace MTS3.Core.Communication;
 
@@ -28,8 +29,11 @@ public sealed class SerialTransport : IMountTransport
             Parity = options.Parity,
             StopBits = options.StopBits,
             Handshake = options.Handshake,
-            ReadTimeout = checked((int)options.ReadTimeout.TotalMilliseconds),
-            WriteTimeout = checked((int)options.WriteTimeout.TotalMilliseconds)
+            ReadTimeout =
+                checked((int)options.ReadTimeout.TotalMilliseconds),
+            WriteTimeout =
+                checked((int)options.WriteTimeout.TotalMilliseconds),
+            Encoding = Encoding.ASCII
         };
     }
 
@@ -72,6 +76,53 @@ public sealed class SerialTransport : IMountTransport
         }
     }
 
+    public void Send(string command)
+    {
+        ValidateCommand(command);
+
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            ThrowIfNotConnected();
+
+            _serialPort.Write(command);
+        }
+    }
+
+    public string SendAndReadTerminated(
+        string command,
+        char terminator = '#')
+    {
+        ValidateCommand(command);
+
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            ThrowIfNotConnected();
+
+            _serialPort.Write(command);
+
+            return _serialPort.ReadTo(terminator.ToString());
+        }
+    }
+
+    public char SendAndReadSingleCharacter(string command)
+    {
+        ValidateCommand(command);
+
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            ThrowIfNotConnected();
+
+            _serialPort.Write(command);
+
+            int receivedValue = _serialPort.ReadChar();
+
+            return checked((char)receivedValue);
+        }
+    }
+
     public void Dispose()
     {
         lock (_syncRoot)
@@ -91,11 +142,31 @@ public sealed class SerialTransport : IMountTransport
         }
     }
 
+    private static void ValidateCommand(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+        {
+            throw new ArgumentException(
+                "送信するコマンドを指定してください。",
+                nameof(command));
+        }
+    }
+
+    private void ThrowIfNotConnected()
+    {
+        if (!_serialPort.IsOpen)
+        {
+            throw new InvalidOperationException(
+                "MTS-3に接続されていません。");
+        }
+    }
+
     private void ThrowIfDisposed()
     {
         if (_disposed)
         {
-            throw new ObjectDisposedException(nameof(SerialTransport));
+            throw new ObjectDisposedException(
+                nameof(SerialTransport));
         }
     }
 }

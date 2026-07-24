@@ -7,4 +7,12 @@ public interface IMountTransport : IDisposable
     void Connect();
 
     void Disconnect();
+
+    void Send(string command);
+
+    string SendAndReadTerminated(
+        string command,
+        char terminator = '#');
+
+    char SendAndReadSingleCharacter(string command);
 }
