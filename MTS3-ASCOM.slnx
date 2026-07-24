@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MTS3.Ascom.Telescope/MTS3.Ascom.Telescope.csproj" Id="c708e487-e3a9-4073-a545-294b88674225" />
+  </Folder>
   <Project Path="src/MTS3.Core/MTS3.Core.csproj" Id="e2feb18a-43fc-42f4-9ae1-eac8390fd7ba" />
   <Project Path="tests/MTS3.Core.Tests/MTS3.Core.Tests.csproj" Id="e85efd8f-1e79-43d9-8866-f6f538f3743e" />
 </Solution>
