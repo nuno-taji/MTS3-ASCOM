@@ -6,6 +6,8 @@ public static class Lx200Commands
 
     public const string GetDeclination = ":GD#";
 
+    public const string StartSlew = ":MS#";
+
     public const string StopAllMotion = ":Q#";
 
     public const string StopNorth = ":Qn#";
@@ -15,4 +17,20 @@ public static class Lx200Commands
     public const string StopEast = ":Qe#";
 
     public const string StopWest = ":Qw#";
+
+    public static string SetTargetRightAscension(double hours)
+    {
+        string coordinate =
+            CoordinateFormatter.FormatRightAscension(hours);
+
+        return $":Sr{coordinate}#";
+    }
+
+    public static string SetTargetDeclination(double degrees)
+    {
+        string coordinate =
+            CoordinateFormatter.FormatDeclination(degrees);
+
+        return $":Sd{coordinate}#";
+    }
 }
