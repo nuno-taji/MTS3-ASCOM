@@ -113,6 +113,26 @@ public sealed class Lx200Protocol
         return StartSlew();
     }
 
+    public void MoveNorth()
+    {
+        _transport.Send(Lx200Commands.MoveNorth);
+    }
+
+    public void MoveSouth()
+    {
+        _transport.Send(Lx200Commands.MoveSouth);
+    }
+
+    public void MoveEast()
+    {
+        _transport.Send(Lx200Commands.MoveEast);
+    }
+
+    public void MoveWest()
+    {
+        _transport.Send(Lx200Commands.MoveWest);
+    }
+
     public void StopAllMotion()
     {
         _transport.Send(Lx200Commands.StopAllMotion);

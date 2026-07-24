@@ -8,6 +8,14 @@ public static class Lx200Commands
 
     public const string StartSlew = ":MS#";
 
+    public const string MoveNorth = ":Mn#";
+
+    public const string MoveSouth = ":Ms#";
+
+    public const string MoveEast = ":Me#";
+
+    public const string MoveWest = ":Mw#";
+
     public const string StopAllMotion = ":Q#";
 
     public const string StopNorth = ":Qn#";

@@ -219,4 +219,47 @@ public sealed class Lx200ProtocolTests
             expectedCommand,
             Assert.Single(transport.SentCommands));
     }
+
+    [Theory]
+    [InlineData("North", Lx200Commands.MoveNorth)]
+    [InlineData("South", Lx200Commands.MoveSouth)]
+    [InlineData("East", Lx200Commands.MoveEast)]
+    [InlineData("West", Lx200Commands.MoveWest)]
+    public void DirectionalMove_SendsExpectedCommand(
+    string direction,
+    string expectedCommand)
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+
+        switch (direction)
+        {
+            case "North":
+                protocol.MoveNorth();
+                break;
+
+            case "South":
+                protocol.MoveSouth();
+                break;
+
+            case "East":
+                protocol.MoveEast();
+                break;
+
+            case "West":
+                protocol.MoveWest();
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"未対応の方向です: {direction}");
+        }
+
+        Assert.Equal(
+            expectedCommand,
+            Assert.Single(transport.SentCommands));
+    }
+
 }
