@@ -881,9 +881,22 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                double declination = 0.0;
-                LogMessage("Declination", "Get - " + utilities.DegreesToDMS(declination, ":", ":"));
-                return declination;
+                lock (connectionLock)
+                {
+                    CheckConnected("Declination Get");
+
+                    double declination =
+                        protocol.GetDeclinationDegrees();
+
+                    LogMessage(
+                        "Declination Get",
+                        utilities.DegreesToDMS(
+                            declination,
+                            ":",
+                            ":"));
+
+                    return declination;
+                }
             }
         }
 
@@ -1052,9 +1065,19 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                double rightAscension = 0.0;
-                LogMessage("RightAscension", "Get - " + utilities.HoursToHMS(rightAscension));
-                return rightAscension;
+                lock (connectionLock)
+                {
+                    CheckConnected("RightAscension Get");
+
+                    double rightAscension =
+                        protocol.GetRightAscensionHours();
+
+                    LogMessage(
+                        "RightAscension Get",
+                        utilities.HoursToHMS(rightAscension));
+
+                    return rightAscension;
+                }
             }
         }
 
