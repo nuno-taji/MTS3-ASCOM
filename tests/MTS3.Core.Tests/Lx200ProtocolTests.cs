@@ -76,6 +76,94 @@ public sealed class Lx200ProtocolTests
     }
 
     [Fact]
+    public void SetTargetRightAscension_Accepted_ReturnsTrue()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueSingleCharacterResponse('1');
+
+        protocol.Connect();
+
+        bool result =
+            protocol.SetTargetRightAscension(12.5);
+
+        Assert.True(result);
+        Assert.Equal(
+            ":Sr12:30:00#",
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void SetTargetDeclination_Accepted_ReturnsTrue()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueSingleCharacterResponse('1');
+
+        protocol.Connect();
+
+        bool result =
+            protocol.SetTargetDeclination(-30.5);
+
+        Assert.True(result);
+        Assert.Equal(
+            ":Sd-30*30:00#",
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Theory]
+    [InlineData('0', SlewStartResult.Started)]
+    [InlineData('1', SlewStartResult.BelowHorizon)]
+    [InlineData('2', SlewStartResult.AboveElevationLimit)]
+    public void StartSlew_KnownResponse_ReturnsExpectedResult(
+        char response,
+        SlewStartResult expected)
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueSingleCharacterResponse(response);
+
+        protocol.Connect();
+
+        SlewStartResult result = protocol.StartSlew();
+
+        Assert.Equal(expected, result);
+        Assert.Equal(
+            Lx200Commands.StartSlew,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void SlewToCoordinates_SendsCommandsInExpectedOrder()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueSingleCharacterResponse('1');
+        transport.QueueSingleCharacterResponse('1');
+        transport.QueueSingleCharacterResponse('0');
+
+        protocol.Connect();
+
+        SlewStartResult result =
+            protocol.SlewToCoordinates(12.5, -30.5);
+
+        Assert.Equal(SlewStartResult.Started, result);
+
+        Assert.Equal(
+            new[]
+            {
+                ":Sr12:30:00#",
+                ":Sd-30*30:00#",
+                ":MS#"
+            },
+            transport.SentCommands);
+    }
+
+    [Fact]
     public void StopAllMotion_SendsExpectedCommand()
     {
         using var transport = new FakeMountTransport();

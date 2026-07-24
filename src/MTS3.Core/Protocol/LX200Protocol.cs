@@ -51,6 +51,68 @@ public sealed class Lx200Protocol
         return CoordinateParser.ParseDeclinationDegrees(response);
     }
 
+    public bool SetTargetRightAscension(double hours)
+    {
+        string command =
+            Lx200Commands.SetTargetRightAscension(hours);
+
+        char response =
+            _transport.SendAndReadSingleCharacter(command);
+
+        return ParseBooleanResponse(
+            response,
+            "目標赤経設定");
+    }
+
+    public bool SetTargetDeclination(double degrees)
+    {
+        string command =
+            Lx200Commands.SetTargetDeclination(degrees);
+
+        char response =
+            _transport.SendAndReadSingleCharacter(command);
+
+        return ParseBooleanResponse(
+            response,
+            "目標赤緯設定");
+    }
+
+    public SlewStartResult StartSlew()
+    {
+        char response =
+            _transport.SendAndReadSingleCharacter(
+                Lx200Commands.StartSlew);
+
+        return response switch
+        {
+            '0' => SlewStartResult.Started,
+            '1' => SlewStartResult.BelowHorizon,
+            '2' => SlewStartResult.AboveElevationLimit,
+
+            _ => throw new InvalidOperationException(
+                $"GOTO開始コマンドに対して予期しない応答を受信しました: {response}")
+        };
+    }
+
+    public SlewStartResult SlewToCoordinates(
+        double rightAscensionHours,
+        double declinationDegrees)
+    {
+        if (!SetTargetRightAscension(rightAscensionHours))
+        {
+            throw new InvalidOperationException(
+                "MTS-3が目標赤経を受理しませんでした。");
+        }
+
+        if (!SetTargetDeclination(declinationDegrees))
+        {
+            throw new InvalidOperationException(
+                "MTS-3が目標赤緯を受理しませんでした。");
+        }
+
+        return StartSlew();
+    }
+
     public void StopAllMotion()
     {
         _transport.Send(Lx200Commands.StopAllMotion);
@@ -74,5 +136,19 @@ public sealed class Lx200Protocol
     public void StopWest()
     {
         _transport.Send(Lx200Commands.StopWest);
+    }
+
+    private static bool ParseBooleanResponse(
+        char response,
+        string operationName)
+    {
+        return response switch
+        {
+            '1' => true,
+            '0' => false,
+
+            _ => throw new InvalidOperationException(
+                $"{operationName}に対して予期しない応答を受信しました: {response}")
+        };
     }
 }
