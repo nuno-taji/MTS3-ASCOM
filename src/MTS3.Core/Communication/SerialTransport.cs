@@ -2,7 +2,7 @@
 
 namespace MTS3.Core.Communication;
 
-public sealed class SerialTransport : IDisposable
+public sealed class SerialTransport : IMountTransport
 {
     private readonly SerialPort _serialPort;
     private readonly object _syncRoot = new();

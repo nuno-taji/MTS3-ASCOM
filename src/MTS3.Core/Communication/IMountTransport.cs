@@ -1,10 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace MTS3.Core.Communication;
 
-namespace MTS3.Core.Communication
+public interface IMountTransport : IDisposable
 {
-    public interface IMountTransport
-    {
-    }
+    bool IsConnected { get; }
+
+    void Connect();
+
+    void Disconnect();
 }
