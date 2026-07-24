@@ -11,9 +11,9 @@ public static class CoordinateParser
             RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex DeclinationRegex =
-        new Regex(
-            @"^(?<sign>[+-])(?<degrees>\d{2})[*°](?<minutes>\d{2})(?::(?<seconds>\d{2}(?:\.\d+)?))?$",
-            RegexOptions.CultureInvariant | RegexOptions.Compiled);
+     new Regex(
+         @"^(?<sign>[+-])(?<degrees>\d{2})[*°:](?<minutes>\d{2})(?::(?<seconds>\d{2}(?:\.\d+)?))?$",
+         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     public static double ParseRightAscensionHours(string value)
     {

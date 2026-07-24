@@ -23,6 +23,9 @@ public sealed class CoordinateParserTests
     [InlineData("-30*30", -30.5)]
     [InlineData("+12*34:56", 12.5822222222)]
     [InlineData("-12°34:56", -12.5822222222)]
+    [InlineData("+11:47", 11.7833333333)]
+    [InlineData("-11:47", -11.7833333333)]
+    [InlineData("-11:47:30", -11.7916666667)]
     public void ParseDeclinationDegrees_ValidValue_ReturnsDegrees(
         string value,
         double expected)

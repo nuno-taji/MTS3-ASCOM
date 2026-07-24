@@ -183,7 +183,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 disposedValue = true;
             }
         }
-
         #endregion
 
         // PUBLIC COM INTERFACE ITelescopeV4 IMPLEMENTATION
