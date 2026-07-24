@@ -8,7 +8,10 @@ public sealed class Lx200Protocol
 
     public Lx200Protocol(IMountTransport transport)
     {
-        ArgumentNullException.ThrowIfNull(transport);
+        if (transport == null)
+        {
+            throw new ArgumentNullException(nameof(transport));
+        }
 
         _transport = transport;
     }

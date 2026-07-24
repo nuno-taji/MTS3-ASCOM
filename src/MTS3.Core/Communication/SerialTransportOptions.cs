@@ -4,19 +4,33 @@ namespace MTS3.Core.Communication;
 
 public sealed class SerialTransportOptions
 {
-    public required string PortName { get; init; }
+    public SerialTransportOptions(string portName)
+    {
+        if (string.IsNullOrWhiteSpace(portName))
+        {
+            throw new ArgumentException(
+                "COMポート名を指定してください。",
+                nameof(portName));
+        }
 
-    public int BaudRate { get; init; } = 9600;
+        PortName = portName;
+    }
 
-    public int DataBits { get; init; } = 8;
+    public string PortName { get; }
 
-    public Parity Parity { get; init; } = Parity.None;
+    public int BaudRate { get; set; } = 9600;
 
-    public StopBits StopBits { get; init; } = StopBits.One;
+    public int DataBits { get; set; } = 8;
 
-    public Handshake Handshake { get; init; } = Handshake.None;
+    public Parity Parity { get; set; } = Parity.None;
 
-    public TimeSpan ReadTimeout { get; init; } = TimeSpan.FromSeconds(2);
+    public StopBits StopBits { get; set; } = StopBits.One;
 
-    public TimeSpan WriteTimeout { get; init; } = TimeSpan.FromSeconds(2);
+    public Handshake Handshake { get; set; } = Handshake.None;
+
+    public TimeSpan ReadTimeout { get; set; } =
+        TimeSpan.FromSeconds(2);
+
+    public TimeSpan WriteTimeout { get; set; } =
+        TimeSpan.FromSeconds(2);
 }

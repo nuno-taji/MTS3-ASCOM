@@ -10,7 +10,7 @@ public static class CoordinateFormatter
 
     public static string FormatRightAscension(double hours)
     {
-        if (!double.IsFinite(hours) || hours is < 0.0 or >= 24.0)
+        if (!IsFinite(hours) || hours is < 0.0 or >= 24.0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(hours),
@@ -30,14 +30,17 @@ public static class CoordinateFormatter
         int minutes = remainingSeconds / SecondsPerMinute;
         int seconds = remainingSeconds % SecondsPerMinute;
 
-        return string.Create(
+        return string.Format(
             CultureInfo.InvariantCulture,
-            $"{formattedHours:00}:{minutes:00}:{seconds:00}");
+            "{0:00}:{1:00}:{2:00}",
+            formattedHours,
+            minutes,
+            seconds);
     }
 
     public static string FormatDeclination(double degrees)
     {
-        if (!double.IsFinite(degrees) || degrees is < -90.0 or > 90.0)
+        if (!IsFinite(degrees) || degrees is < -90.0 or > 90.0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(degrees),
@@ -65,8 +68,18 @@ public static class CoordinateFormatter
         int arcMinutes = remainingArcSeconds / SecondsPerMinute;
         int arcSeconds = remainingArcSeconds % SecondsPerMinute;
 
-        return string.Create(
+        return string.Format(
             CultureInfo.InvariantCulture,
-            $"{sign}{formattedDegrees:00}*{arcMinutes:00}:{arcSeconds:00}");
+            "{0}{1:00}*{2:00}:{3:00}",
+            sign,
+            formattedDegrees,
+            arcMinutes,
+            arcSeconds);
+    }
+
+    private static bool IsFinite(double value)
+    {
+        return !double.IsNaN(value)
+            && !double.IsInfinity(value);
     }
 }

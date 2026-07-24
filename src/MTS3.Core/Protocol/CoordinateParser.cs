@@ -3,13 +3,23 @@ using System.Text.RegularExpressions;
 
 namespace MTS3.Core.Protocol;
 
-public static partial class CoordinateParser
+public static class CoordinateParser
 {
+    private static readonly Regex RightAscensionRegex =
+        new Regex(
+            @"^(?<hours>\d{2}):(?<minutes>\d{2})(?:(?:\.(?<minuteFraction>\d+))|(?::(?<seconds>\d{2}(?:\.\d+)?)))?$",
+            RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex DeclinationRegex =
+        new Regex(
+            @"^(?<sign>[+-])(?<degrees>\d{2})[*°](?<minutes>\d{2})(?::(?<seconds>\d{2}(?:\.\d+)?))?$",
+            RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     public static double ParseRightAscensionHours(string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        ValidateValue(value, nameof(value));
 
-        Match match = RightAscensionPattern().Match(value.Trim());
+        Match match = RightAscensionRegex.Match(value.Trim());
 
         if (!match.Success)
         {
@@ -54,9 +64,9 @@ public static partial class CoordinateParser
 
     public static double ParseDeclinationDegrees(string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        ValidateValue(value, nameof(value));
 
-        Match match = DeclinationPattern().Match(value.Trim());
+        Match match = DeclinationRegex.Match(value.Trim());
 
         if (!match.Success)
         {
@@ -105,6 +115,18 @@ public static partial class CoordinateParser
             : result;
     }
 
+    private static void ValidateValue(
+        string value,
+        string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new ArgumentException(
+                "座標文字列を指定してください。",
+                parameterName);
+        }
+    }
+
     private static int ParseInteger(string value)
     {
         return int.Parse(
@@ -120,14 +142,4 @@ public static partial class CoordinateParser
             NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture);
     }
-
-    [GeneratedRegex(
-        @"^(?<hours>\d{2}):(?<minutes>\d{2})(?:(?:\.(?<minuteFraction>\d+))|(?::(?<seconds>\d{2}(?:\.\d+)?)))?$",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex RightAscensionPattern();
-
-    [GeneratedRegex(
-        @"^(?<sign>[+-])(?<degrees>\d{2})[*°](?<minutes>\d{2})(?::(?<seconds>\d{2}(?:\.\d+)?))?$",
-        RegexOptions.CultureInvariant)]
-    private static partial Regex DeclinationPattern();
 }

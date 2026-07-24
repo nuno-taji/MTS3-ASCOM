@@ -12,7 +12,10 @@ public sealed class SerialTransport : IMountTransport
 
     public SerialTransport(SerialTransportOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
+        if (options == null)
+        {
+            throw new ArgumentNullException(nameof(options));
+        }
 
         if (string.IsNullOrWhiteSpace(options.PortName))
         {
