@@ -20,6 +20,8 @@ using ASCOM.Astrometry.AstroUtils;
 using ASCOM.Astrometry.NOVAS;
 using ASCOM.DeviceInterface;
 using ASCOM.Utilities;
+using MTS3.Core.Communication;
+using MTS3.Core.Protocol;
 
 namespace ASCOM.MtsMTS3Telescope.Telescope
 {
@@ -54,6 +56,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal static TraceLogger tl; // Local server's trace logger object for diagnostic log with information that you specify
 
         private static List<Guid> uniqueIds = new List<Guid>(); // List of driver instance unique IDs
+        private static readonly object connectionLock = new object();
+        private static SerialTransport transport;
+        private static Lx200Protocol protocol;
 
         /// <summary>
         /// Initializes a new instance of the device Hardware class.
@@ -248,32 +253,83 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </remarks>
         public static void Dispose()
         {
-            try { LogMessage("Dispose", $"Disposing of assets and closing down."); } catch { }
+            try
+            {
+                LogMessage(
+                    "Dispose",
+                    "Disposing hardware resources and closing down.");
+            }
+            catch
+            {
+            }
+
+            lock (connectionLock)
+            {
+                try
+                {
+                    if (protocol != null && protocol.IsConnected)
+                    {
+                        protocol.Disconnect();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try
+                    {
+                        LogMessage(
+                            "Dispose",
+                            $"Exception while disconnecting MTS-3: {ex}");
+                    }
+                    catch
+                    {
+                    }
+                }
+
+                try
+                {
+                    if (transport != null)
+                    {
+                        transport.Dispose();
+                    }
+                }
+                catch
+                {
+                }
+
+                protocol = null;
+                transport = null;
+                connectedState = false;
+                uniqueIds.Clear();
+            }
 
             try
             {
-                // Clean up the trace logger and utility objects
                 tl.Enabled = false;
                 tl.Dispose();
                 tl = null;
             }
-            catch { }
+            catch
+            {
+            }
 
             try
             {
                 utilities.Dispose();
                 utilities = null;
             }
-            catch { }
+            catch
+            {
+            }
 
             try
             {
                 astroUtilities.Dispose();
                 astroUtilities = null;
             }
-            catch { }
+            catch
+            {
+            }
         }
-
         /// <summary>
         /// Synchronously connects to or disconnects from the hardware
         /// </summary>
@@ -281,70 +337,153 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// <param name="newState">New state: Connected or Disconnected</param>
         public static void SetConnected(Guid uniqueId, bool newState)
         {
-            // Check whether we are connecting or disconnecting
-            if (newState) // We are connecting
+            lock (connectionLock)
             {
-                // Check whether this driver instance has already connected
-                if (uniqueIds.Contains(uniqueId)) // Instance already connected
+                if (newState)
                 {
-                    // Ignore the request, the unique ID is already in the list
-                    LogMessage("SetConnected", $"Ignoring request to connect because the device is already connected.");
-                }
-                else // Instance not already connected, so connect it
-                {
-                    // Check whether this is the first connection to the hardware
-                    if (uniqueIds.Count == 0) // This is the first connection to the hardware so initiate the hardware connection
+                    if (uniqueIds.Contains(uniqueId))
                     {
-                        //
-                        // Add hardware connect logic here
-                        //
-                        LogMessage("SetConnected", $"Connecting to hardware.");
-                    }
-                    else // Other device instances are connected so the hardware is already connected
-                    {
-                        // Since the hardware is already connected no action is required
-                        LogMessage("SetConnected", $"Hardware already connected.");
+                        LogMessage(
+                            "SetConnected",
+                            "Ignoring connect request because this driver instance is already connected.");
+
+                        return;
                     }
 
-                    // The hardware either "already was" or "is now" connected, so add the driver unique ID to the connected list
+                    if (uniqueIds.Count == 0)
+                    {
+                        LogMessage(
+                            "SetConnected",
+                            $"Opening MTS-3 connection on {comPort}.");
+
+                        if (string.IsNullOrWhiteSpace(comPort))
+                        {
+                            throw new InvalidOperationException(
+                                "COMポートが設定されていません。Setup画面でCOMポートを選択してください。");
+                        }
+
+                        SerialTransport newTransport = null;
+
+                        try
+                        {
+                            SerialTransportOptions options =
+                            new SerialTransportOptions(comPort);
+
+                            newTransport = new SerialTransport(options);
+
+                            Lx200Protocol newProtocol =
+                                new Lx200Protocol(newTransport);
+
+                            newProtocol.Connect();
+
+                            if (!newProtocol.IsConnected)
+                            {
+                                throw new InvalidOperationException(
+                                    $"MTS-3への接続に失敗しました。COMポート: {comPort}");
+                            }
+
+                            transport = newTransport;
+                            protocol = newProtocol;
+                            connectedState = true;
+
+                            LogMessage(
+                                "SetConnected",
+                                $"MTS-3 connection opened successfully on {comPort}.");
+                        }
+                        catch (Exception ex)
+                        {
+                            if (newTransport != null)
+                            {
+                                try
+                                {
+                                    newTransport.Dispose();
+                                }
+                                catch
+                                {
+                                }
+                            }
+
+                            transport = null;
+                            protocol = null;
+                            connectedState = false;
+
+                            LogMessage(
+                                "SetConnected",
+                                $"MTS-3 connection failed on {comPort}: {ex}");
+
+                            throw;
+                        }
+                    }
+                    else
+                    {
+                        LogMessage(
+                            "SetConnected",
+                            "Hardware connection is already open for another ASCOM client.");
+                    }
+
                     uniqueIds.Add(uniqueId);
-                    LogMessage("SetConnected", $"Unique id {uniqueId} added to the connection list.");
+
+                    LogMessage(
+                        "SetConnected",
+                        $"Unique id {uniqueId} added to the connection list.");
                 }
-            }
-            else // We are disconnecting
-            {
-                // Check whether this driver instance has already disconnected
-                if (!uniqueIds.Contains(uniqueId)) // Instance not connected so ignore request
+                else
                 {
-                    // Ignore the request, the unique ID is not in the list
-                    LogMessage("SetConnected", $"Ignoring request to disconnect because the device is already disconnected.");
-                }
-                else // Instance currently connected so disconnect it
-                {
-                    // Remove the driver unique ID to the connected list
+                    if (!uniqueIds.Contains(uniqueId))
+                    {
+                        LogMessage(
+                            "SetConnected",
+                            "Ignoring disconnect request because this driver instance is already disconnected.");
+
+                        return;
+                    }
+
                     uniqueIds.Remove(uniqueId);
-                    LogMessage("SetConnected", $"Unique id {uniqueId} removed from the connection list.");
 
-                    // Check whether there are now any connected driver instances 
-                    if (uniqueIds.Count == 0) // There are no connected driver instances so disconnect from the hardware
+                    LogMessage(
+                        "SetConnected",
+                        $"Unique id {uniqueId} removed from the connection list.");
+
+                    if (uniqueIds.Count == 0)
                     {
-                        //
-                        // Add hardware disconnect logic here
-                        //
+                        LogMessage(
+                            "SetConnected",
+                            "Closing the MTS-3 hardware connection.");
+
+                        try
+                        {
+                            if (protocol != null && protocol.IsConnected)
+                            {
+                                protocol.Disconnect();
+                            }
+                        }
+                        finally
+                        {
+                            if (transport != null)
+                            {
+                                transport.Dispose();
+                            }
+
+                            protocol = null;
+                            transport = null;
+                            connectedState = false;
+                        }
+
+                        LogMessage(
+                            "SetConnected",
+                            "MTS-3 hardware connection closed.");
                     }
-                    else // Other device instances are connected so do not disconnect the hardware
+                    else
                     {
-                        // No action is required
-                        LogMessage("SetConnected", $"Hardware already connected.");
+                        LogMessage(
+                            "SetConnected",
+                            "Other ASCOM clients remain connected, so the hardware connection stays open.");
                     }
                 }
-            }
 
-            // Log the current connected state
-            LogMessage("SetConnected", $"Currently connected driver ids:");
-            foreach (Guid id in uniqueIds)
-            {
-                LogMessage("SetConnected", $" ID {id} is connected");
+                LogMessage(
+                    "SetConnected",
+                    $"Connected ASCOM client count: {uniqueIds.Count}");
             }
         }
 
@@ -1300,8 +1439,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                // TODO check that the driver hardware connection exists and is connected to the hardware
-                return connectedState;
+                lock (connectionLock)
+                {
+                    return connectedState
+                        && protocol != null
+                        && protocol.IsConnected;
+                }
             }
         }
 

@@ -157,6 +157,7 @@
 		<ProjectReference Include="..\MTS3.Core\MTS3.Core.csproj">
 			<Project>{E2FEB18A-43FC-42F4-9AE1-EAC8390FD7BA}</Project>
 			<Name>MTS3.Core</Name>
+			<SetTargetFramework>TargetFramework=net48</SetTargetFramework>
 		</ProjectReference>
 	</ItemGroup>
 
