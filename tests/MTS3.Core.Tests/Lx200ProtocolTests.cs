@@ -1,0 +1,134 @@
+﻿using MTS3.Core.Protocol;
+
+namespace MTS3.Core.Tests;
+
+public sealed class Lx200ProtocolTests
+{
+    [Fact]
+    public void Connect_ConnectsTransport()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+
+        Assert.True(protocol.IsConnected);
+    }
+
+    [Fact]
+    public void Disconnect_DisconnectsTransport()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+        protocol.Disconnect();
+
+        Assert.False(protocol.IsConnected);
+    }
+
+    [Fact]
+    public void GetRightAscensionRaw_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:34:56");
+
+        protocol.Connect();
+
+        string result = protocol.GetRightAscensionRaw();
+
+        Assert.Equal("12:34:56", result);
+        Assert.Equal(
+            Lx200Commands.GetRightAscension,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void GetRightAscensionHours_ParsesResponse()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:30:00");
+
+        protocol.Connect();
+
+        double result = protocol.GetRightAscensionHours();
+
+        Assert.Equal(12.5, result, precision: 8);
+    }
+
+    [Fact]
+    public void GetDeclinationDegrees_ParsesResponse()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("-30*30:00");
+
+        protocol.Connect();
+
+        double result = protocol.GetDeclinationDegrees();
+
+        Assert.Equal(-30.5, result, precision: 8);
+    }
+
+    [Fact]
+    public void StopAllMotion_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+
+        protocol.StopAllMotion();
+
+        Assert.Equal(
+            Lx200Commands.StopAllMotion,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Theory]
+    [InlineData("North", Lx200Commands.StopNorth)]
+    [InlineData("South", Lx200Commands.StopSouth)]
+    [InlineData("East", Lx200Commands.StopEast)]
+    [InlineData("West", Lx200Commands.StopWest)]
+    public void DirectionalStop_SendsExpectedCommand(
+        string direction,
+        string expectedCommand)
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+
+        switch (direction)
+        {
+            case "North":
+                protocol.StopNorth();
+                break;
+
+            case "South":
+                protocol.StopSouth();
+                break;
+
+            case "East":
+                protocol.StopEast();
+                break;
+
+            case "West":
+                protocol.StopWest();
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"未対応の方向です: {direction}");
+        }
+
+        Assert.Equal(
+            expectedCommand,
+            Assert.Single(transport.SentCommands));
+    }
+}
