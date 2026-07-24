@@ -25,16 +25,30 @@ public sealed class Lx200Protocol
         _transport.Disconnect();
     }
 
-    public string GetRightAscension()
+    public string GetRightAscensionRaw()
     {
         return _transport.SendAndReadTerminated(
             Lx200Commands.GetRightAscension);
     }
 
-    public string GetDeclination()
+    public double GetRightAscensionHours()
+    {
+        string response = GetRightAscensionRaw();
+
+        return CoordinateParser.ParseRightAscensionHours(response);
+    }
+
+    public string GetDeclinationRaw()
     {
         return _transport.SendAndReadTerminated(
             Lx200Commands.GetDeclination);
+    }
+
+    public double GetDeclinationDegrees()
+    {
+        string response = GetDeclinationRaw();
+
+        return CoordinateParser.ParseDeclinationDegrees(response);
     }
 
     public void StopAllMotion()
