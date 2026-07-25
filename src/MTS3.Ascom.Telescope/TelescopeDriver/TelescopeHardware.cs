@@ -1166,17 +1166,19 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                // SiteLongitudeが未設定の場合は、ここで
-                // ASCOM.InvalidOperationExceptionがそのまま返される。
+                // 経度が未設定の場合は、
+                // ASCOM.InvalidOperationExceptionをそのまま返す。
                 double longitude = SiteLongitude;
 
+                // このドライバの共通時刻源を使用する。
+                DateTime utcDate = UTCDate;
+
                 double siderealTime = 0.0;
-                DateTime utcNow = DateTime.UtcNow;
 
                 // NOVAS 3.1でグリニッジ視恒星時を計算する。
                 using (var novas = new NOVAS31())
                 {
-                    double julianDate = utilities.DateUTCToJulian(utcNow);
+                    double julianDate = utilities.DateUTCToJulian(utcDate);
 
                     novas.SiderealTime(
                         julianDate,
@@ -1188,11 +1190,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         ref siderealTime);
                 }
 
-                // 経度を時間へ変換して、地方恒星時に補正する。
-                // 360度 = 24時間なので、15度 = 1時間。
+                // 経度を時間へ変換して地方恒星時に補正する。
+                // 東経はプラス、西経はマイナス。
                 siderealTime += longitude / 15.0;
 
-                // 0時間以上24時間未満の範囲へ整える。
+                // 0時間以上24時間未満に整える。
                 siderealTime = astroUtilities.ConditionRA(siderealTime);
 
                 LogMessage(
@@ -1583,13 +1585,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
+                // MTS-3本体の時計は使用せず、ホストPCのUTC時計を
+                // このドライバの時刻源として使用する。
                 DateTime utcDate = DateTime.UtcNow;
-                LogMessage("UTCDate", "Get - " + String.Format("MM/dd/yy HH:mm:ss", utcDate));
+
+                LogMessage(
+                    "UTCDate Get",
+                    utcDate.ToString("O", CultureInfo.InvariantCulture));
+
                 return utcDate;
             }
+
             set
             {
-                LogMessage("UTCDate Set", "Not implemented");
+                // このドライバはMTS-3本体へ時刻を書き込まない。
+                LogMessage(
+                    "UTCDate Set",
+                    "Not implemented. The driver uses the host PC UTC clock.");
+
                 throw new PropertyNotImplementedException("UTCDate", true);
             }
         }
