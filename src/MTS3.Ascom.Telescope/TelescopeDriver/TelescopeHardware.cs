@@ -136,8 +136,15 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             // Don't permit the setup dialogue if already connected
             if (IsConnected)
             {
-                MessageBox.Show("Already connected, just press OK");
-                return; // Exit the method if already connected
+                MessageBox.Show(
+                    "The MTS-3 driver is already in use by another application.\r\n\r\n" +
+                    "Multiple applications can share the connection, so you can connect this application normally.\r\n\r\n" +
+                    "Driver settings, including the COM port, cannot be changed until all applications are disconnected.",
+                    "MTS-3 Telescope Driver",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                return;
             }
 
             using (SetupDialogForm F = new SetupDialogForm(tl))
