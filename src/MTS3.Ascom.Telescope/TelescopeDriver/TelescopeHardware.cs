@@ -610,8 +610,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("AlignmentMode Get", "Not implemented");
-                throw new PropertyNotImplementedException("AlignmentMode", false);
+                const AlignmentModes alignmentMode =
+                    AlignmentModes.algGermanPolar;
+
+                LogMessage(
+                    "AlignmentMode Get",
+                    alignmentMode.ToString());
+
+                return alignmentMode;
             }
         }
 
