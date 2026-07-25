@@ -1031,8 +1031,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("IsPulseGuiding Get", "Not implemented");
-                throw new PropertyNotImplementedException("IsPulseGuiding", false);
+                // TODO: PulseGuide実装時に、実際のガイド状態を返すよう変更する。
+                return false;
             }
         }
 
