@@ -76,6 +76,72 @@ public sealed class Lx200ProtocolTests
     }
 
     [Fact]
+    public void GetTargetRightAscensionRaw_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:34:56");
+
+        protocol.Connect();
+
+        string result = protocol.GetTargetRightAscensionRaw();
+
+        Assert.Equal("12:34:56", result);
+        Assert.Equal(
+            Lx200Commands.GetTargetRightAscension,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void GetTargetDeclinationRaw_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("-30*30:00");
+
+        protocol.Connect();
+
+        string result = protocol.GetTargetDeclinationRaw();
+
+        Assert.Equal("-30*30:00", result);
+        Assert.Equal(
+            Lx200Commands.GetTargetDeclination,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void GetTargetRightAscensionHours_ParsesResponse()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:30:00");
+
+        protocol.Connect();
+
+        double result = protocol.GetTargetRightAscensionHours();
+
+        Assert.Equal(12.5, result, precision: 8);
+    }
+
+    [Fact]
+    public void GetTargetDeclinationDegrees_ParsesResponse()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("-30*30:00");
+
+        protocol.Connect();
+
+        double result = protocol.GetTargetDeclinationDegrees();
+
+        Assert.Equal(-30.5, result, precision: 8);
+    }
+
+    [Fact]
     public void SetTargetRightAscension_Accepted_ReturnsTrue()
     {
         using var transport = new FakeMountTransport();
@@ -226,8 +292,8 @@ public sealed class Lx200ProtocolTests
     [InlineData("East", Lx200Commands.MoveEast)]
     [InlineData("West", Lx200Commands.MoveWest)]
     public void DirectionalMove_SendsExpectedCommand(
-    string direction,
-    string expectedCommand)
+        string direction,
+        string expectedCommand)
     {
         using var transport = new FakeMountTransport();
         var protocol = new Lx200Protocol(transport);
@@ -261,5 +327,4 @@ public sealed class Lx200ProtocolTests
             expectedCommand,
             Assert.Single(transport.SentCommands));
     }
-
 }

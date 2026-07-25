@@ -54,6 +54,32 @@ public sealed class Lx200Protocol
         return CoordinateParser.ParseDeclinationDegrees(response);
     }
 
+    public string GetTargetRightAscensionRaw()
+    {
+        return _transport.SendAndReadTerminated(
+            Lx200Commands.GetTargetRightAscension);
+    }
+
+    public string GetTargetDeclinationRaw()
+    {
+        return _transport.SendAndReadTerminated(
+            Lx200Commands.GetTargetDeclination);
+    }
+
+    public double GetTargetRightAscensionHours()
+    {
+        string response = GetTargetRightAscensionRaw();
+
+        return CoordinateParser.ParseRightAscensionHours(response);
+    }
+
+    public double GetTargetDeclinationDegrees()
+    {
+        string response = GetTargetDeclinationRaw();
+
+        return CoordinateParser.ParseDeclinationDegrees(response);
+    }
+
     public bool SetTargetRightAscension(double hours)
     {
         string command =

@@ -6,6 +6,10 @@ public static class Lx200Commands
 
     public const string GetDeclination = ":GD#";
 
+    public const string GetTargetRightAscension = ":Gr#";
+
+    public const string GetTargetDeclination = ":Gd#";
+
     public const string StartSlew = ":MS#";
 
     public const string MoveNorth = ":Mn#";
