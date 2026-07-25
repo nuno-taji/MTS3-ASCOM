@@ -508,9 +508,15 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                Version version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-                // TODO customise this driver description if required
-                string driverInfo = $"Information about the driver itself. Version: {version.Major}.{version.Minor}";
+                Version version = System.Reflection.Assembly
+                    .GetExecutingAssembly()
+                    .GetName()
+                    .Version;
+
+                string driverInfo =
+                    $"ASCOM telescope driver for the MTS-3 controller. " +
+                    $"Version: {version.Major}.{version.Minor}";
+
                 LogMessage("DriverInfo Get", driverInfo);
                 return driverInfo;
             }
@@ -548,10 +554,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         public static string Name
         {
-            // TODO customise this device name as required
             get
             {
-                string name = "Short driver name - please customise";
+                const string name = "MTS-3 Telescope";
                 LogMessage("Name Get", name);
                 return name;
             }

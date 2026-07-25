@@ -37,7 +37,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
     [ComVisible(true)]
     [Guid("eb9db110-8dd7-42c3-9082-4b3e274e3414")]
     [ProgId("ASCOM.MtsMTS3Telescope.Telescope")]
-    [ServedClassName("ASCOM Telescope Driver for MtsMTS3Telescope")] // Driver description that appears in the Chooser, customise as required
+    [ServedClassName("ASCOM Telescope Driver for MTS-3")]
     [ClassInterface(ClassInterfaceType.None)]
     public class Telescope : ReferenceCountedObjectBase, ITelescopeV4, IDisposable
     {
