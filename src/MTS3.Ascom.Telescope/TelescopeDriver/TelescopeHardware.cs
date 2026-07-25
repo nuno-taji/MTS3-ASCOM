@@ -12,6 +12,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using ASCOM;
@@ -43,20 +44,40 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         // Constants used for Profile persistence
         internal const string comPortProfileName = "COM Port";
         internal const string comPortDefault = "COM1";
+
         internal const string traceStateProfileName = "Trace Level";
         internal const string traceStateDefault = "true";
 
+        internal const string siteLatitudeProfileName = "Site Latitude";
+        internal const string siteLatitudeDefault = "";
+
+        internal const string siteLongitudeProfileName = "Site Longitude";
+        internal const string siteLongitudeDefault = "";
+
+        internal const string siteElevationProfileName = "Site Elevation";
+        internal const string siteElevationDefault = "";
+
         private static string DriverProgId = ""; // ASCOM DeviceID (COM ProgID) for this driver, the value is set by the driver's class initialiser.
         private static string DriverDescription = ""; // The value is set by the driver's class initialiser.
+
         internal static string comPort; // COM port name (if required)
+
+        private static double? siteLatitude;
+        private static double? siteLongitude;
+        private static double? siteElevation;
+
         private static bool connectedState; // Local server's connected state
         private static bool runOnce = false; // Flag to enable "one-off" activities only to run once.
+
         internal static Util utilities; // ASCOM Utilities object for use as required
         internal static AstroUtils astroUtilities; // ASCOM AstroUtilities object for use as required
         internal static TraceLogger tl; // Local server's trace logger object for diagnostic log with information that you specify
 
         private static List<Guid> uniqueIds = new List<Guid>(); // List of driver instance unique IDs
+
         private static readonly object connectionLock = new object();
+        private static readonly object siteLock = new object();
+
         private static SerialTransport transport;
         private static Lx200Protocol protocol;
 
@@ -1145,33 +1166,39 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                double siderealTime = 0.0; // Sidereal time return value
+                // SiteLongitudeが未設定の場合は、ここで
+                // ASCOM.InvalidOperationExceptionがそのまま返される。
+                double longitude = SiteLongitude;
 
-                // Use NOVAS 3.1 to calculate the sidereal time
+                double siderealTime = 0.0;
+                DateTime utcNow = DateTime.UtcNow;
+
+                // NOVAS 3.1でグリニッジ視恒星時を計算する。
                 using (var novas = new NOVAS31())
                 {
-                    double julianDate = utilities.DateUTCToJulian(DateTime.UtcNow);
-                    novas.SiderealTime(julianDate, 0, novas.DeltaT(julianDate), GstType.GreenwichApparentSiderealTime, Method.EquinoxBased, Accuracy.Full, ref siderealTime);
+                    double julianDate = utilities.DateUTCToJulian(utcNow);
+
+                    novas.SiderealTime(
+                        julianDate,
+                        0,
+                        novas.DeltaT(julianDate),
+                        GstType.GreenwichApparentSiderealTime,
+                        Method.EquinoxBased,
+                        Accuracy.Full,
+                        ref siderealTime);
                 }
 
-                // Adjust the calculated sidereal time for longitude using the value returned by the SiteLongitude property, allowing for the possibility that this property has not yet been implemented
-                try
-                {
-                    siderealTime += SiteLongitude / 360.0 * 24.0;
-                }
-                catch (PropertyNotImplementedException) // SiteLongitude hasn't been implemented
-                {
-                    // No action, just return the calculated sidereal time unadjusted for longitude
-                }
-                catch (Exception) // Some other exception occurred so return it to the client
-                {
-                    throw;
-                }
+                // 経度を時間へ変換して、地方恒星時に補正する。
+                // 360度 = 24時間なので、15度 = 1時間。
+                siderealTime += longitude / 15.0;
 
-                // Reduce sidereal time to the range 0 to 24 hours
+                // 0時間以上24時間未満の範囲へ整える。
                 siderealTime = astroUtilities.ConditionRA(siderealTime);
 
-                LogMessage("SiderealTime", "Get - " + siderealTime.ToString());
+                LogMessage(
+                    "SiderealTime Get",
+                    siderealTime.ToString("R", CultureInfo.InvariantCulture));
+
                 return siderealTime;
             }
         }
@@ -1183,13 +1210,51 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("SiteElevation Get", "Not implemented");
-                throw new PropertyNotImplementedException("SiteElevation", false);
+                lock (siteLock)
+                {
+                    if (!siteElevation.HasValue)
+                    {
+                        LogMessage(
+                            "SiteElevation Get",
+                            "Site elevation has not been set.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "SiteElevation has not been set.");
+                    }
+
+                    double elevation = siteElevation.Value;
+
+                    LogMessage(
+                        "SiteElevation Get",
+                        elevation.ToString("R", CultureInfo.InvariantCulture));
+
+                    return elevation;
+                }
             }
+
             set
             {
-                LogMessage("SiteElevation Set", "Not implemented");
-                throw new PropertyNotImplementedException("SiteElevation", true);
+                if (double.IsNaN(value) ||
+                    double.IsInfinity(value) ||
+                    value < -300.0 ||
+                    value > 10000.0)
+                {
+                    throw new InvalidValueException(
+                        "SiteElevation",
+                        value.ToString("R", CultureInfo.InvariantCulture),
+                        "-300.0 to +10000.0 metres");
+                }
+
+                lock (siteLock)
+                {
+                    siteElevation = value;
+                }
+
+                LogMessage(
+                    "SiteElevation Set",
+                    value.ToString("R", CultureInfo.InvariantCulture));
+
+                WriteProfile();
             }
         }
 
@@ -1200,13 +1265,51 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("SiteLatitude Get", "Not implemented");
-                throw new PropertyNotImplementedException("SiteLatitude", false);
+                lock (siteLock)
+                {
+                    if (!siteLatitude.HasValue)
+                    {
+                        LogMessage(
+                            "SiteLatitude Get",
+                            "Site latitude has not been set.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "SiteLatitude has not been set.");
+                    }
+
+                    double latitude = siteLatitude.Value;
+
+                    LogMessage(
+                        "SiteLatitude Get",
+                        latitude.ToString("R", CultureInfo.InvariantCulture));
+
+                    return latitude;
+                }
             }
+
             set
             {
-                LogMessage("SiteLatitude Set", "Not implemented");
-                throw new PropertyNotImplementedException("SiteLatitude", true);
+                if (double.IsNaN(value) ||
+                    double.IsInfinity(value) ||
+                    value < -90.0 ||
+                    value > 90.0)
+                {
+                    throw new InvalidValueException(
+                        "SiteLatitude",
+                        value.ToString("R", CultureInfo.InvariantCulture),
+                        "-90.0 to +90.0 degrees");
+                }
+
+                lock (siteLock)
+                {
+                    siteLatitude = value;
+                }
+
+                LogMessage(
+                    "SiteLatitude Set",
+                    value.ToString("R", CultureInfo.InvariantCulture));
+
+                WriteProfile();
             }
         }
 
@@ -1217,13 +1320,51 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("SiteLongitude Get", "Returning 0.0 to ensure that SiderealTime method is functional out of the box.");
-                return 0.0;
+                lock (siteLock)
+                {
+                    if (!siteLongitude.HasValue)
+                    {
+                        LogMessage(
+                            "SiteLongitude Get",
+                            "Site longitude has not been set.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "SiteLongitude has not been set.");
+                    }
+
+                    double longitude = siteLongitude.Value;
+
+                    LogMessage(
+                        "SiteLongitude Get",
+                        longitude.ToString("R", CultureInfo.InvariantCulture));
+
+                    return longitude;
+                }
             }
+
             set
             {
-                LogMessage("SiteLongitude Set", "Not implemented");
-                throw new PropertyNotImplementedException("SiteLongitude", true);
+                if (double.IsNaN(value) ||
+                    double.IsInfinity(value) ||
+                    value < -180.0 ||
+                    value > 180.0)
+                {
+                    throw new InvalidValueException(
+                        "SiteLongitude",
+                        value.ToString("R", CultureInfo.InvariantCulture),
+                        "-180.0 to +180.0 degrees");
+                }
+
+                lock (siteLock)
+                {
+                    siteLongitude = value;
+                }
+
+                LogMessage(
+                    "SiteLongitude Set",
+                    value.ToString("R", CultureInfo.InvariantCulture));
+
+                WriteProfile();
             }
         }
 
@@ -1503,9 +1644,84 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             using (Profile driverProfile = new Profile())
             {
                 driverProfile.DeviceType = "Telescope";
-                tl.Enabled = Convert.ToBoolean(driverProfile.GetValue(DriverProgId, traceStateProfileName, string.Empty, traceStateDefault));
-                comPort = driverProfile.GetValue(DriverProgId, comPortProfileName, string.Empty, comPortDefault);
+
+                tl.Enabled = Convert.ToBoolean(
+                    driverProfile.GetValue(
+                        DriverProgId,
+                        traceStateProfileName,
+                        string.Empty,
+                        traceStateDefault));
+
+                comPort = driverProfile.GetValue(
+                    DriverProgId,
+                    comPortProfileName,
+                    string.Empty,
+                    comPortDefault);
+
+                siteLatitude = ReadNullableProfileDouble(
+                    driverProfile,
+                    siteLatitudeProfileName,
+                    siteLatitudeDefault,
+                    -90.0,
+                    90.0);
+
+                siteLongitude = ReadNullableProfileDouble(
+                    driverProfile,
+                    siteLongitudeProfileName,
+                    siteLongitudeDefault,
+                    -180.0,
+                    180.0);
+
+                siteElevation = ReadNullableProfileDouble(
+                    driverProfile,
+                    siteElevationProfileName,
+                    siteElevationDefault,
+                    -300.0,
+                    10000.0);
             }
+        }
+
+        private static double? ReadNullableProfileDouble(
+    Profile driverProfile,
+    string profileName,
+    string defaultValue,
+    double minimum,
+    double maximum)
+        {
+            string storedValue = driverProfile.GetValue(
+                DriverProgId,
+                profileName,
+                string.Empty,
+                defaultValue);
+
+            if (string.IsNullOrWhiteSpace(storedValue))
+            {
+                return null;
+            }
+
+            if (!double.TryParse(
+                    storedValue,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out double parsedValue))
+            {
+                LogMessage(
+                    "ReadProfile",
+                    $"Ignoring invalid {profileName} value: '{storedValue}'");
+
+                return null;
+            }
+
+            if (parsedValue < minimum || parsedValue > maximum)
+            {
+                LogMessage(
+                    "ReadProfile",
+                    $"Ignoring out-of-range {profileName} value: {parsedValue}");
+
+                return null;
+            }
+
+            return parsedValue;
         }
 
         /// <summary>
@@ -1513,12 +1729,61 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static void WriteProfile()
         {
+            double? latitudeSnapshot;
+            double? longitudeSnapshot;
+            double? elevationSnapshot;
+
+            lock (siteLock)
+            {
+                latitudeSnapshot = siteLatitude;
+                longitudeSnapshot = siteLongitude;
+                elevationSnapshot = siteElevation;
+            }
+
             using (Profile driverProfile = new Profile())
             {
                 driverProfile.DeviceType = "Telescope";
-                driverProfile.WriteValue(DriverProgId, traceStateProfileName, tl.Enabled.ToString());
-                driverProfile.WriteValue(DriverProgId, comPortProfileName, comPort.ToString());
+
+                driverProfile.WriteValue(
+                    DriverProgId,
+                    traceStateProfileName,
+                    tl.Enabled.ToString());
+
+                driverProfile.WriteValue(
+                    DriverProgId,
+                    comPortProfileName,
+                    comPort);
+
+                WriteNullableProfileDouble(
+                    driverProfile,
+                    siteLatitudeProfileName,
+                    latitudeSnapshot);
+
+                WriteNullableProfileDouble(
+                    driverProfile,
+                    siteLongitudeProfileName,
+                    longitudeSnapshot);
+
+                WriteNullableProfileDouble(
+                    driverProfile,
+                    siteElevationProfileName,
+                    elevationSnapshot);
             }
+        }
+
+        private static void WriteNullableProfileDouble(
+            Profile driverProfile,
+            string profileName,
+            double? value)
+        {
+            string storedValue = value.HasValue
+                ? value.Value.ToString("R", CultureInfo.InvariantCulture)
+                : string.Empty;
+
+            driverProfile.WriteValue(
+                DriverProgId,
+                profileName,
+                storedValue);
         }
 
         /// <summary>
