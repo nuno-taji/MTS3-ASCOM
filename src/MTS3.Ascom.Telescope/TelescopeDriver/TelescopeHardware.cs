@@ -599,8 +599,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static void AbortSlew()
         {
-            LogMessage("AbortSlew", "Not implemented");
-            throw new MethodNotImplementedException("AbortSlew");
+            lock (connectionLock)
+            {
+                CheckConnected("AbortSlew");
+
+                LogMessage(
+                    "AbortSlew",
+                    "Sending stop-all-motion command to MTS-3.");
+
+                protocol.StopAllMotion();
+
+                LogMessage(
+                    "AbortSlew",
+                    "Stop-all-motion command sent successfully.");
+            }
         }
 
         /// <summary>
