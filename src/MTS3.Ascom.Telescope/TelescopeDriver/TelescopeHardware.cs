@@ -1303,8 +1303,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("Slewing Get", "Not implemented");
-                throw new PropertyNotImplementedException("Slewing", false);
+                // TODO: GOTO実装時に、MTS-3の実際の導入状態を返すよう変更する。
+                return false;
             }
         }
 
