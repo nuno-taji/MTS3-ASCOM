@@ -1627,6 +1627,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 CheckConnected("SlewToTargetAsync");
 
+                // Keep the equatorial GOTO implementation inaccessible until
+                // synchronous and asynchronous slewing, state monitoring and
+                // hardware safety checks are ready to be enabled together.
+                if (!CanSlewAsync)
+                {
+                    LogMessage(
+                        "SlewToTargetAsync",
+                        "Equatorial asynchronous GOTO is currently disabled. " +
+                        "No command was sent to the MTS-3.");
+
+                    throw new MethodNotImplementedException(
+                        "SlewToTargetAsync");
+                }
+
                 if (slewTrackingState != SlewTrackingState.Idle)
                 {
                     throw new ASCOM.InvalidOperationException(
