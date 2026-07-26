@@ -1515,13 +1515,33 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("TargetDeclination Get", "Not implemented");
-                throw new PropertyNotImplementedException("TargetDeclination", false);
+                lock (connectionLock)
+                {
+                    CheckConnected("TargetDeclination Get");
+
+                    double targetDeclination =
+                        protocol.GetTargetDeclinationDegrees();
+
+                    LogMessage(
+                        "TargetDeclination Get",
+                        utilities.DegreesToDMS(
+                            targetDeclination,
+                            ":",
+                            ":"));
+
+                    return targetDeclination;
+                }
             }
+
             set
             {
-                LogMessage("TargetDeclination Set", "Not implemented");
-                throw new PropertyNotImplementedException("TargetDeclination", true);
+                LogMessage(
+                    "TargetDeclination Set",
+                    "Not implemented");
+
+                throw new PropertyNotImplementedException(
+                    "TargetDeclination",
+                    true);
             }
         }
 
@@ -1529,18 +1549,35 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// The right ascension (hours) for the target of an equatorial slew or sync operation
         /// </summary>
         internal static double TargetRightAscension
+{
+    get
+    {
+        lock (connectionLock)
         {
-            get
-            {
-                LogMessage("TargetRightAscension Get", "Not implemented");
-                throw new PropertyNotImplementedException("TargetRightAscension", false);
-            }
-            set
-            {
-                LogMessage("TargetRightAscension Set", "Not implemented");
-                throw new PropertyNotImplementedException("TargetRightAscension", true);
-            }
+            CheckConnected("TargetRightAscension Get");
+
+            double targetRightAscension =
+                protocol.GetTargetRightAscensionHours();
+
+            LogMessage(
+                "TargetRightAscension Get",
+                utilities.HoursToHMS(targetRightAscension));
+
+            return targetRightAscension;
         }
+    }
+
+    set
+    {
+        LogMessage(
+            "TargetRightAscension Set",
+            "Not implemented");
+
+        throw new PropertyNotImplementedException(
+            "TargetRightAscension",
+            true);
+    }
+}
 
         /// <summary>
         /// The state of the telescope's sidereal tracking drive.
