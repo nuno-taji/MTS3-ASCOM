@@ -1535,13 +1535,53 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
             set
             {
-                LogMessage(
-                    "TargetDeclination Set",
-                    "Not implemented");
+                lock (connectionLock)
+                {
+                    CheckConnected("TargetDeclination Set");
 
-                throw new PropertyNotImplementedException(
-                    "TargetDeclination",
-                    true);
+                    if (double.IsNaN(value) ||
+                        double.IsInfinity(value) ||
+                        value < -90.0 ||
+                        value > 90.0)
+                    {
+                        string invalidValue =
+                            value.ToString(
+                                "R",
+                                CultureInfo.InvariantCulture);
+
+                        LogMessage(
+                            "TargetDeclination Set",
+                            $"Invalid value: {invalidValue}");
+
+                        throw new InvalidValueException(
+                            "TargetDeclination",
+                            invalidValue,
+                            "-90.0 to +90.0 degrees");
+                    }
+
+                    LogMessage(
+                        "TargetDeclination Set",
+                        $"Sending target declination: " +
+                        $"{value.ToString("R", CultureInfo.InvariantCulture)} degrees");
+
+                    bool accepted =
+                        protocol.SetTargetDeclination(value);
+
+                    if (!accepted)
+                    {
+                        LogMessage(
+                            "TargetDeclination Set",
+                            "MTS-3 rejected the target declination.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "MTS-3 rejected the target declination.");
+                    }
+
+                    LogMessage(
+                        "TargetDeclination Set",
+                        $"Target declination accepted: " +
+                        $"{utilities.DegreesToDMS(value, ":", ":")}");
+                }
             }
         }
 
@@ -1549,35 +1589,75 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// The right ascension (hours) for the target of an equatorial slew or sync operation
         /// </summary>
         internal static double TargetRightAscension
-{
-    get
-    {
-        lock (connectionLock)
         {
-            CheckConnected("TargetRightAscension Get");
+            get
+            {
+                lock (connectionLock)
+                {
+                    CheckConnected("TargetRightAscension Get");
 
-            double targetRightAscension =
-                protocol.GetTargetRightAscensionHours();
+                    double targetRightAscension =
+                        protocol.GetTargetRightAscensionHours();
 
-            LogMessage(
-                "TargetRightAscension Get",
-                utilities.HoursToHMS(targetRightAscension));
+                    LogMessage(
+                        "TargetRightAscension Get",
+                        utilities.HoursToHMS(targetRightAscension));
 
-            return targetRightAscension;
+                    return targetRightAscension;
+                }
+            }
+
+            set
+            {
+                lock (connectionLock)
+                {
+                    CheckConnected("TargetRightAscension Set");
+
+                    if (double.IsNaN(value) ||
+                        double.IsInfinity(value) ||
+                        value < 0.0 ||
+                        value >= 24.0)
+                    {
+                        string invalidValue =
+                            value.ToString(
+                                "R",
+                                CultureInfo.InvariantCulture);
+
+                        LogMessage(
+                            "TargetRightAscension Set",
+                            $"Invalid value: {invalidValue}");
+
+                        throw new InvalidValueException(
+                            "TargetRightAscension",
+                            invalidValue,
+                            "0.0 or greater and less than 24.0 hours");
+                    }
+
+                    LogMessage(
+                        "TargetRightAscension Set",
+                        $"Sending target right ascension: " +
+                        $"{value.ToString("R", CultureInfo.InvariantCulture)} hours");
+
+                    bool accepted =
+                        protocol.SetTargetRightAscension(value);
+
+                    if (!accepted)
+                    {
+                        LogMessage(
+                            "TargetRightAscension Set",
+                            "MTS-3 rejected the target right ascension.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "MTS-3 rejected the target right ascension.");
+                    }
+
+                    LogMessage(
+                        "TargetRightAscension Set",
+                        $"Target right ascension accepted: " +
+                        $"{utilities.HoursToHMS(value)}");
+                }
+            }
         }
-    }
-
-    set
-    {
-        LogMessage(
-            "TargetRightAscension Set",
-            "Not implemented");
-
-        throw new PropertyNotImplementedException(
-            "TargetRightAscension",
-            true);
-    }
-}
 
         /// <summary>
         /// The state of the telescope's sidereal tracking drive.
