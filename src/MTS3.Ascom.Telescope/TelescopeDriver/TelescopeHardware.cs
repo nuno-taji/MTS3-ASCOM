@@ -57,6 +57,22 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal const string siteElevationProfileName = "Site Elevation";
         internal const string siteElevationDefault = "";
 
+        // Initial driver-side settings for determining whether
+        // an equatorial GOTO is still moving or has settled.
+        // These values will be made configurable after the
+        // monitoring algorithm has been verified.
+        private const double slewRightAscensionResolutionArcseconds =
+            60.0;
+
+        private const double slewDeclinationResolutionArcseconds =
+            60.0;
+
+        private static readonly TimeSpan slewStartTimeout =
+            TimeSpan.FromSeconds(10.0);
+
+        private static readonly TimeSpan slewSettleTime =
+            TimeSpan.FromSeconds(2.0);
+
         private static string DriverProgId = ""; // ASCOM DeviceID (COM ProgID) for this driver, the value is set by the driver's class initialiser.
         private static string DriverDescription = ""; // The value is set by the driver's class initialiser.
 
@@ -80,6 +96,32 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         private static SerialTransport transport;
         private static Lx200Protocol protocol;
+
+        /// <summary>
+        /// Driver-side state used to determine whether an equatorial GOTO
+        /// is starting, moving, settling or idle.
+        /// </summary>
+        private enum SlewTrackingState
+        {
+            Idle,
+            Starting,
+            Moving,
+            Settling
+        }
+
+        private static SlewTrackingState slewTrackingState =
+            SlewTrackingState.Idle;
+
+        private static bool hasPreviousSlewCoordinates;
+
+        private static double previousSlewRightAscension;
+        private static double previousSlewDeclination;
+
+        private static DateTime slewStartedUtc =
+            DateTime.MinValue;
+
+        private static DateTime lastSlewMotionUtc =
+            DateTime.MinValue;
 
         /// <summary>
         /// Initializes a new instance of the device Hardware class.
@@ -495,6 +537,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             protocol = null;
                             transport = null;
                             connectedState = false;
+
+                            ResetSlewTrackingState();
                         }
 
                         LogMessage(
@@ -609,9 +653,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 protocol.StopAllMotion();
 
+                ResetSlewTrackingState();
+
                 LogMessage(
                     "AbortSlew",
-                    "Stop-all-motion command sent successfully.");
+                    "Stop-all-motion command sent successfully. " +
+                    "Driver-side GOTO tracking state was reset to Idle.");
             }
         }
 
@@ -1416,58 +1463,193 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
 
         /// <summary>
-        /// This Method must be implemented if <see cref="CanSlewAltAzAsync" /> returns True.
-        /// It returns immediately, with Slewing set to True
+        /// Move the telescope to the given local horizontal coordinates.
+        /// This method must be implemented if CanSlewAltAzAsync returns true.
+        /// It returns immediately after starting the slew.
         /// </summary>
-        /// <param name="Azimuth">Azimuth to which to move</param>
-        /// <param name="Altitude">Altitude to which to move to</param>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "VSTHRD200:Use \"Async\" suffix for async methods", Justification = "internal static method name used for many years.")]
-        internal static void SlewToAltAzAsync(double Azimuth, double Altitude)
+        [System.Diagnostics.CodeAnalysis.SuppressMessage(
+            "Style",
+            "VSTHRD200:Use \"Async\" suffix for async methods",
+            Justification = "internal static method name used for many years.")]
+        internal static void SlewToAltAzAsync(
+            double Azimuth,
+            double Altitude)
         {
-            LogMessage("SlewToAltAzAsync", "Not implemented");
-            throw new MethodNotImplementedException("SlewToAltAzAsync");
+            LogMessage(
+                "SlewToAltAzAsync",
+                "Not implemented");
+
+            throw new MethodNotImplementedException(
+                "SlewToAltAzAsync");
         }
 
         /// <summary>
-        /// This Method must be implemented if <see cref="CanSlewAltAzAsync" /> returns True.
-        /// It does not return to the caller until the slew is complete.
+        /// Move the telescope to the given equatorial coordinates
+        /// and return when the slew is complete.
         /// </summary>
-        internal static void SlewToCoordinates(double RightAscension, double Declination)
+        internal static void SlewToCoordinates(
+            double RightAscension,
+            double Declination)
         {
-            LogMessage("SlewToCoordinates", "Not implemented");
-            throw new MethodNotImplementedException("SlewToCoordinates");
+            LogMessage(
+                "SlewToCoordinates",
+                "Not implemented");
+
+            throw new MethodNotImplementedException(
+                "SlewToCoordinates");
         }
 
         /// <summary>
-        /// Move the telescope to the given equatorial coordinates, return with Slewing set to True immediately after starting the slew.
+        /// Move the telescope to the given equatorial coordinates,
+        /// returning immediately after starting the slew.
         /// </summary>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "VSTHRD200:Use \"Async\" suffix for async methods", Justification = "internal static method name used for many years.")]
-        internal static void SlewToCoordinatesAsync(double RightAscension, double Declination)
+        [System.Diagnostics.CodeAnalysis.SuppressMessage(
+            "Style",
+            "VSTHRD200:Use \"Async\" suffix for async methods",
+            Justification = "internal static method name used for many years.")]
+        internal static void SlewToCoordinatesAsync(
+            double RightAscension,
+            double Declination)
         {
-            LogMessage("SlewToCoordinatesAsync", "Not implemented");
-            throw new MethodNotImplementedException("SlewToCoordinatesAsync");
+            lock (connectionLock)
+            {
+                CheckConnected("SlewToCoordinatesAsync");
+
+                // Keep the equatorial GOTO implementation inaccessible until
+                // synchronous and asynchronous slewing, state monitoring and
+                // hardware safety checks are ready to be enabled together.
+                if (!CanSlewAsync)
+                {
+                    LogMessage(
+                        "SlewToCoordinatesAsync",
+                        "Equatorial asynchronous GOTO is currently disabled. " +
+                        "No command was sent to the MTS-3.");
+
+                    throw new MethodNotImplementedException(
+                        "SlewToCoordinatesAsync");
+                }
+
+                // Validate both coordinates before writing either one
+                // to the MTS-3.
+                ValidateEquatorialSlewCoordinates(
+                    RightAscension,
+                    Declination);
+
+                if (slewTrackingState != SlewTrackingState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "A GOTO operation is already in progress.");
+                }
+
+                LogMessage(
+                    "SlewToCoordinatesAsync",
+                    $"Preparing equatorial GOTO. " +
+                    $"RA: {RightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                    $"Dec: {Declination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                bool rightAscensionAccepted =
+                    protocol.SetTargetRightAscension(
+                        RightAscension);
+
+                if (!rightAscensionAccepted)
+                {
+                    LogMessage(
+                        "SlewToCoordinatesAsync",
+                        "MTS-3 rejected the target right ascension.");
+
+                    throw new ASCOM.InvalidOperationException(
+                        "MTS-3 rejected the target right ascension.");
+                }
+
+                bool declinationAccepted =
+                    protocol.SetTargetDeclination(
+                        Declination);
+
+                if (!declinationAccepted)
+                {
+                    LogMessage(
+                        "SlewToCoordinatesAsync",
+                        "MTS-3 rejected the target declination. " +
+                        "The GOTO start command was not sent.");
+
+                    throw new ASCOM.InvalidOperationException(
+                        "MTS-3 rejected the target declination.");
+                }
+
+                bool slewStarted =
+                    StartEquatorialSlewTracking(
+                        RightAscension,
+                        Declination);
+
+                if (slewStarted)
+                {
+                    LogMessage(
+                        "SlewToCoordinatesAsync",
+                        "The GOTO start command was accepted. " +
+                        "The method is returning with Slewing set to True.");
+                }
+                else
+                {
+                    LogMessage(
+                        "SlewToCoordinatesAsync",
+                        "The target was already within the configured " +
+                        "coordinate resolution. No GOTO movement was started.");
+                }
+            }
         }
 
         /// <summary>
-        /// Move the telescope to the <see cref="TargetRightAscension" /> and <see cref="TargetDeclination" /> coordinates, return when slew complete.
+        /// Move the telescope to the TargetRightAscension and
+        /// TargetDeclination coordinates and return when the slew is complete.
         /// </summary>
         internal static void SlewToTarget()
         {
-            LogMessage("SlewToTarget", "Not implemented");
-            throw new MethodNotImplementedException("SlewToTarget");
+            LogMessage(
+                "SlewToTarget",
+                "Not implemented");
+
+            throw new MethodNotImplementedException(
+                "SlewToTarget");
         }
 
         /// <summary>
-        /// Move the telescope to the <see cref="TargetRightAscension" /> and <see cref="TargetDeclination" />  coordinates,
-        /// returns immediately after starting the slew with Slewing set to True.
+        /// Move the telescope to the TargetRightAscension and
+        /// TargetDeclination coordinates, returning immediately after
+        /// starting the slew.
         /// </summary>
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "VSTHRD200:Use \"Async\" suffix for async methods", Justification = "internal static method name used for many years.")]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage(
+            "Style",
+            "VSTHRD200:Use \"Async\" suffix for async methods",
+            Justification = "internal static method name used for many years.")]
         internal static void SlewToTargetAsync()
         {
-            LogMessage("SlewToTargetAsync", "Not implemented");
-            throw new MethodNotImplementedException("SlewToTargetAsync");
-        }
+            lock (connectionLock)
+            {
+                CheckConnected("SlewToTargetAsync");
 
+                if (slewTrackingState != SlewTrackingState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "A GOTO operation is already in progress.");
+                }
+
+                double targetRightAscension =
+                    protocol.GetTargetRightAscensionHours();
+
+                double targetDeclination =
+                    protocol.GetTargetDeclinationDegrees();
+
+                LogMessage(
+                    "SlewToTargetAsync",
+                    $"Using the target coordinates stored in the MTS-3. " +
+                    $"RA: {targetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                    $"Dec: {targetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                SlewToCoordinatesAsync(
+                    targetRightAscension,
+                    targetDeclination);
+            }
+        }
         /// <summary>
         /// True if telescope is in the process of moving in response to one of the
         /// Slew methods or the <see cref="MoveAxis" /> method, False at all other times.
@@ -1476,8 +1658,40 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                // TODO: GOTO実装時に、MTS-3の実際の導入状態を返すよう変更する。
-                return false;
+                lock (connectionLock)
+                {
+                    CheckConnected("Slewing Get");
+
+                    if (slewTrackingState == SlewTrackingState.Idle)
+                    {
+                        LogMessage(
+                            "Slewing Get",
+                            "State: Idle, Slewing: False");
+
+                        return false;
+                    }
+
+                    double currentRightAscension =
+                        protocol.GetRightAscensionHours();
+
+                    double currentDeclination =
+                        protocol.GetDeclinationDegrees();
+
+                    bool slewing =
+                        UpdateSlewTrackingStateFromCoordinates(
+                            currentRightAscension,
+                            currentDeclination,
+                            DateTime.UtcNow);
+
+                    LogMessage(
+                        "Slewing Get",
+                        $"State: {slewTrackingState}, " +
+                        $"Slewing: {slewing}, " +
+                        $"RA: {currentRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                        $"Dec: {currentDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                    return slewing;
+                }
             }
         }
 
@@ -1753,7 +1967,401 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         #endregion
 
+        /// <summary>
+        /// Validates equatorial coordinates before any target coordinate
+        /// is written to the MTS-3.
+        ///
+        /// This method does not communicate with the telescope.
+        /// </summary>
+        private static void ValidateEquatorialSlewCoordinates(
+            double rightAscension,
+            double declination)
+        {
+            if (double.IsNaN(rightAscension) ||
+                double.IsInfinity(rightAscension) ||
+                rightAscension < 0.0 ||
+                rightAscension >= 24.0)
+            {
+                string invalidValue =
+                    rightAscension.ToString(
+                        "R",
+                        CultureInfo.InvariantCulture);
+
+                LogMessage(
+                    "ValidateEquatorialSlewCoordinates",
+                    $"Invalid right ascension: {invalidValue}");
+
+                throw new InvalidValueException(
+                    "RightAscension",
+                    invalidValue,
+                    "0.0 or greater and less than 24.0 hours");
+            }
+
+            if (double.IsNaN(declination) ||
+                double.IsInfinity(declination) ||
+                declination < -90.0 ||
+                declination > 90.0)
+            {
+                string invalidValue =
+                    declination.ToString(
+                        "R",
+                        CultureInfo.InvariantCulture);
+
+                LogMessage(
+                    "ValidateEquatorialSlewCoordinates",
+                    $"Invalid declination: {invalidValue}");
+
+                throw new InvalidValueException(
+                    "Declination",
+                    invalidValue,
+                    "-90.0 to +90.0 degrees");
+            }
+        }
+
+        /// <summary>
+        /// Sends the LX200 GOTO start command and starts driver-side
+        /// monitoring when the target is sufficiently different from
+        /// the current telescope position.
+        ///
+        /// Target coordinates must already have been written to the MTS-3.
+        ///
+        /// Returns true when :MS# was sent and accepted.
+        /// Returns false when the target is already within the configured
+        /// coordinate resolution and no GOTO is required.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool StartEquatorialSlewTracking(
+            double targetRightAscension,
+            double targetDeclination)
+        {
+            if (slewTrackingState != SlewTrackingState.Idle)
+            {
+                throw new ASCOM.InvalidOperationException(
+                    "A GOTO operation is already in progress.");
+            }
+
+            ResetSlewTrackingState();
+
+            try
+            {
+                // Capture the telescope position before deciding whether
+                // a physical GOTO movement is required.
+                CaptureSlewTrackingBaseline();
+
+                bool slewRequired =
+                    HasSlewPositionChanged(
+                        targetRightAscension,
+                        targetDeclination,
+                        slewRightAscensionResolutionArcseconds,
+                        slewDeclinationResolutionArcseconds);
+
+                if (!slewRequired)
+                {
+                    LogMessage(
+                        "StartEquatorialSlewTracking",
+                        "The target is already within the configured " +
+                        "RA and Declination resolution. " +
+                        "No GOTO start command was sent.");
+
+                    ResetSlewTrackingState();
+
+                    return false;
+                }
+
+                SlewStartResult result =
+                    protocol.StartSlew();
+
+                switch (result)
+                {
+                    case SlewStartResult.Started:
+                        slewTrackingState =
+                            SlewTrackingState.Starting;
+
+                        LogMessage(
+                            "StartEquatorialSlewTracking",
+                            "MTS-3 accepted the GOTO start command. " +
+                            "Driver-side GOTO state changed to Starting.");
+
+                        return true;
+
+                    case SlewStartResult.BelowHorizon:
+                        throw new ASCOM.InvalidOperationException(
+                            "MTS-3 rejected the GOTO because the target " +
+                            "is below the horizon.");
+
+                    case SlewStartResult.AboveElevationLimit:
+                        throw new ASCOM.InvalidOperationException(
+                            "MTS-3 rejected the GOTO because the target " +
+                            "is above the elevation limit.");
+
+                    default:
+                        throw new ASCOM.InvalidOperationException(
+                            $"MTS-3 returned an unsupported GOTO start result: {result}.");
+                }
+            }
+            catch
+            {
+                ResetSlewTrackingState();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Updates the driver-side GOTO monitoring state from the latest
+        /// telescope coordinates.
+        ///
+        /// This method does not communicate with the telescope.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool UpdateSlewTrackingStateFromCoordinates(
+            double currentRightAscension,
+            double currentDeclination,
+            DateTime nowUtc)
+        {
+            if (slewTrackingState == SlewTrackingState.Idle)
+            {
+                return false;
+            }
+
+            if (!hasPreviousSlewCoordinates)
+            {
+                StoreSlewCoordinates(
+                    currentRightAscension,
+                    currentDeclination);
+
+                if (slewStartedUtc == DateTime.MinValue)
+                {
+                    slewStartedUtc = nowUtc;
+                }
+
+                if (lastSlewMotionUtc == DateTime.MinValue)
+                {
+                    lastSlewMotionUtc = nowUtc;
+                }
+
+                LogMessage(
+                    "UpdateSlewTrackingStateFromCoordinates",
+                    "No previous GOTO coordinates were available. " +
+                    "The current coordinates were stored as the comparison baseline.");
+
+                return true;
+            }
+
+            bool positionChanged =
+                HasSlewPositionChanged(
+                    currentRightAscension,
+                    currentDeclination,
+                    slewRightAscensionResolutionArcseconds,
+                    slewDeclinationResolutionArcseconds);
+
+            if (positionChanged)
+            {
+                if (slewTrackingState != SlewTrackingState.Moving)
+                {
+                    LogMessage(
+                        "UpdateSlewTrackingStateFromCoordinates",
+                        $"GOTO state changed from {slewTrackingState} to Moving.");
+                }
+
+                slewTrackingState =
+                    SlewTrackingState.Moving;
+
+                lastSlewMotionUtc = nowUtc;
+
+                StoreSlewCoordinates(
+                    currentRightAscension,
+                    currentDeclination);
+
+                return true;
+            }
+
+            // Starting must not be interpreted as complete merely because
+            // movement has not yet been detected.
+            // Starting must not be interpreted as complete merely because
+            // movement has not yet been detected.
+            if (slewTrackingState == SlewTrackingState.Starting)
+            {
+                if (slewStartedUtc == DateTime.MinValue)
+                {
+                    slewStartedUtc = nowUtc;
+                }
+
+                TimeSpan timeSinceSlewStarted =
+                    nowUtc - slewStartedUtc;
+
+                if (timeSinceSlewStarted >= slewStartTimeout)
+                {
+                    LogMessage(
+                        "UpdateSlewTrackingStateFromCoordinates",
+                        $"MTS-3 accepted the GOTO start command, but no coordinate " +
+                        $"change above the configured resolution was detected within " +
+                        $"{timeSinceSlewStarted.TotalSeconds:F1} seconds. " +
+                        "Driver-side GOTO state was reset to Idle.");
+
+                    ResetSlewTrackingState();
+
+                    throw new ASCOM.InvalidOperationException(
+                        "MTS-3 accepted the GOTO start command, but the telescope " +
+                        "did not begin moving within the allowed time.");
+                }
+
+                return true;
+            }
+
+            if (slewTrackingState == SlewTrackingState.Moving)
+            {
+                slewTrackingState =
+                    SlewTrackingState.Settling;
+
+                LogMessage(
+                    "UpdateSlewTrackingStateFromCoordinates",
+                    "No coordinate change above the configured resolution " +
+                    "was detected. GOTO state changed from Moving to Settling.");
+            }
+
+            if (slewTrackingState == SlewTrackingState.Settling)
+            {
+                if (lastSlewMotionUtc == DateTime.MinValue)
+                {
+                    lastSlewMotionUtc = nowUtc;
+                }
+
+                TimeSpan timeSinceLastMotion =
+                    nowUtc - lastSlewMotionUtc;
+
+                if (timeSinceLastMotion >= slewSettleTime)
+                {
+                    LogMessage(
+                        "UpdateSlewTrackingStateFromCoordinates",
+                        $"No coordinate change above the configured resolution " +
+                        $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds. " +
+                        "GOTO state changed from Settling to Idle.");
+
+                    ResetSlewTrackingState();
+
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Captures the telescope coordinates immediately before a GOTO starts
+        /// and initializes the driver-side GOTO monitoring timestamps.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void CaptureSlewTrackingBaseline()
+        {
+            double currentRightAscension =
+                protocol.GetRightAscensionHours();
+
+            double currentDeclination =
+                protocol.GetDeclinationDegrees();
+
+            StoreSlewCoordinates(
+                currentRightAscension,
+                currentDeclination);
+
+            DateTime nowUtc = DateTime.UtcNow;
+
+            slewStartedUtc = nowUtc;
+            lastSlewMotionUtc = nowUtc;
+
+            LogMessage(
+                "CaptureSlewTrackingBaseline",
+                $"Stored baseline coordinates. " +
+                $"RA: {currentRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                $"Dec: {currentDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+        }
+
+        /// <summary>
+        /// Stores the current telescope coordinates for the next GOTO
+        /// movement comparison.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void StoreSlewCoordinates(
+            double currentRightAscension,
+            double currentDeclination)
+        {
+            previousSlewRightAscension =
+                currentRightAscension;
+
+            previousSlewDeclination =
+                currentDeclination;
+
+            hasPreviousSlewCoordinates = true;
+        }
+
+        /// <summary>
+        /// Determines whether the telescope coordinates have changed by more
+        /// than the configured RA or Declination resolution.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool HasSlewPositionChanged(
+            double currentRightAscension,
+            double currentDeclination,
+            double rightAscensionResolutionArcseconds,
+            double declinationResolutionArcseconds)
+        {
+            if (!hasPreviousSlewCoordinates)
+            {
+                return false;
+            }
+
+            double rightAscensionDifferenceHours =
+                Math.Abs(
+                    currentRightAscension -
+                    previousSlewRightAscension);
+
+            // Use the shorter distance across the 0 / 24 hour boundary.
+            if (rightAscensionDifferenceHours > 12.0)
+            {
+                rightAscensionDifferenceHours =
+                    24.0 - rightAscensionDifferenceHours;
+            }
+
+            double rightAscensionDifferenceArcseconds =
+                rightAscensionDifferenceHours *
+                15.0 *
+                3600.0;
+
+            double declinationDifferenceArcseconds =
+                Math.Abs(
+                    currentDeclination -
+                    previousSlewDeclination) *
+                3600.0;
+
+            return
+                rightAscensionDifferenceArcseconds >
+                    rightAscensionResolutionArcseconds ||
+                declinationDifferenceArcseconds >
+                    declinationResolutionArcseconds;
+        }
+
         #region Private properties and methods
+        /// <summary>
+        /// Clears all driver-side GOTO monitoring state.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void ResetSlewTrackingState()
+        {
+            slewTrackingState = SlewTrackingState.Idle;
+
+            hasPreviousSlewCoordinates = false;
+
+            previousSlewRightAscension = 0.0;
+            previousSlewDeclination = 0.0;
+
+            slewStartedUtc = DateTime.MinValue;
+            lastSlewMotionUtc = DateTime.MinValue;
+        }
         // Useful methods that can be used as required to help with driver development
 
         /// <summary>
