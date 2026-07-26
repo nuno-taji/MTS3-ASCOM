@@ -180,26 +180,54 @@ public sealed class Lx200ProtocolTests
     }
 
     [Theory]
-    [InlineData('0', SlewStartResult.Started)]
-    [InlineData('1', SlewStartResult.BelowHorizon)]
-    [InlineData('2', SlewStartResult.AboveElevationLimit)]
+    [InlineData("0", SlewStartResult.Started)]
+    [InlineData("1", SlewStartResult.BelowHorizon)]
+    [InlineData(
+    "1Object below horizon",
+    SlewStartResult.BelowHorizon)]
+    [InlineData("2", SlewStartResult.AboveElevationLimit)]
+    [InlineData(
+    "2Object above elevation limit",
+    SlewStartResult.AboveElevationLimit)]
     public void StartSlew_KnownResponse_ReturnsExpectedResult(
-        char response,
-        SlewStartResult expected)
+    string response,
+    SlewStartResult expected)
     {
         using var transport = new FakeMountTransport();
         var protocol = new Lx200Protocol(transport);
 
-        transport.QueueSingleCharacterResponse(response);
+        transport.QueueSingleCharacterOrTerminatedResponse(
+            response);
 
         protocol.Connect();
 
         SlewStartResult result = protocol.StartSlew();
 
         Assert.Equal(expected, result);
+
         Assert.Equal(
             Lx200Commands.StartSlew,
             Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void StartSlew_UnexpectedResponse_Throws()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueSingleCharacterOrTerminatedResponse(
+            "XUnexpected response");
+
+        protocol.Connect();
+
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(
+                () => protocol.StartSlew());
+
+        Assert.Contains(
+            "XUnexpected response",
+            exception.Message);
     }
 
     [Fact]
@@ -210,7 +238,7 @@ public sealed class Lx200ProtocolTests
 
         transport.QueueSingleCharacterResponse('1');
         transport.QueueSingleCharacterResponse('1');
-        transport.QueueSingleCharacterResponse('0');
+        transport.QueueSingleCharacterOrTerminatedResponse("0");
 
         protocol.Connect();
 

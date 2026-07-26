@@ -126,6 +126,50 @@ public sealed class SerialTransport : IMountTransport
         }
     }
 
+    public string SendAndReadSingleCharacterOrTerminated(
+    string command,
+    char singleCharacterResponse,
+    char terminator = '#')
+    {
+        ValidateCommand(command);
+
+        lock (_syncRoot)
+        {
+            ThrowIfDisposed();
+            ThrowIfNotConnected();
+
+            _serialPort.Write(command);
+
+            int receivedValue = _serialPort.ReadChar();
+
+            char firstCharacter =
+                checked((char)receivedValue);
+
+            if (firstCharacter == singleCharacterResponse)
+            {
+                return firstCharacter.ToString();
+            }
+
+            try
+            {
+                string remainingResponse =
+                    _serialPort.ReadTo(
+                        terminator.ToString());
+
+                return $"{firstCharacter}{remainingResponse}";
+            }
+            catch (TimeoutException)
+            {
+                // MTS-3が先頭1文字だけを返した場合にも対応する。
+                // 遅れて到着した不完全な応答を、次のコマンドへ
+                // 持ち越さないよう受信バッファーを空にする。
+                _serialPort.DiscardInBuffer();
+
+                return firstCharacter.ToString();
+            }
+        }
+    }
+
     public void Dispose()
     {
         lock (_syncRoot)

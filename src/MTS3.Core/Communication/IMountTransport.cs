@@ -15,4 +15,9 @@ public interface IMountTransport : IDisposable
         char terminator = '#');
 
     char SendAndReadSingleCharacter(string command);
+
+    string SendAndReadSingleCharacterOrTerminated(
+        string command,
+        char singleCharacterResponse,
+        char terminator = '#');
 }

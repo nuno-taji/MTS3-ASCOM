@@ -108,11 +108,18 @@ public sealed class Lx200Protocol
 
     public SlewStartResult StartSlew()
     {
-        char response =
-            _transport.SendAndReadSingleCharacter(
-                Lx200Commands.StartSlew);
+        string response =
+            _transport.SendAndReadSingleCharacterOrTerminated(
+                Lx200Commands.StartSlew,
+                '0');
 
-        return response switch
+        if (string.IsNullOrEmpty(response))
+        {
+            throw new InvalidOperationException(
+                "GOTO開始コマンドに対して空の応答を受信しました。");
+        }
+
+        return response[0] switch
         {
             '0' => SlewStartResult.Started,
             '1' => SlewStartResult.BelowHorizon,
