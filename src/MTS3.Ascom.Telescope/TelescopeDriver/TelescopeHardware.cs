@@ -106,7 +106,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             Idle,
             Starting,
             Moving,
-            Settling
+            Settling,
+            Stopping
         }
 
         private static SlewTrackingState slewTrackingState =
@@ -640,7 +641,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         /// <summary>
         /// Stops a slew in progress.
-        /// </summary>
         internal static void AbortSlew()
         {
             lock (connectionLock)
@@ -649,16 +649,37 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 LogMessage(
                     "AbortSlew",
-                    "Sending stop-all-motion command to MTS-3.");
+                    $"Sending stop-all-motion command to MTS-3. " +
+                    $"Current GOTO state: {slewTrackingState}.");
 
                 protocol.StopAllMotion();
 
-                ResetSlewTrackingState();
+                if (slewTrackingState == SlewTrackingState.Idle)
+                {
+                    // A stop command is still sent for safety, but there is no
+                    // driver-managed GOTO operation whose completion must be monitored.
+                    ResetSlewTrackingState();
+
+                    LogMessage(
+                        "AbortSlew",
+                        "Stop-all-motion command sent successfully. " +
+                        "No driver-managed GOTO was active, so the state remains Idle.");
+
+                    return;
+                }
+
+                // Keep Slewing true until coordinate monitoring confirms
+                // that movement has stopped.
+                slewTrackingState =
+                    SlewTrackingState.Stopping;
+
+                lastSlewMotionUtc =
+                    DateTime.UtcNow;
 
                 LogMessage(
                     "AbortSlew",
                     "Stop-all-motion command sent successfully. " +
-                    "Driver-side GOTO tracking state was reset to Idle.");
+                    "Driver-side GOTO state changed to Stopping.");
             }
         }
 
@@ -2172,6 +2193,50 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     slewRightAscensionResolutionArcseconds,
                     slewDeclinationResolutionArcseconds);
 
+            if (slewTrackingState == SlewTrackingState.Stopping)
+            {
+                if (positionChanged)
+                {
+                    lastSlewMotionUtc =
+                        nowUtc;
+
+                    StoreSlewCoordinates(
+                        currentRightAscension,
+                        currentDeclination);
+
+                    LogMessage(
+                        "UpdateSlewTrackingStateFromCoordinates",
+                        "Coordinate movement is still detected after AbortSlew. " +
+                        "GOTO state remains Stopping.");
+
+                    return true;
+                }
+
+                if (lastSlewMotionUtc == DateTime.MinValue)
+                {
+                    lastSlewMotionUtc =
+                        nowUtc;
+                }
+
+                TimeSpan timeSinceLastMotion =
+                    nowUtc - lastSlewMotionUtc;
+
+                if (timeSinceLastMotion >= slewSettleTime)
+                {
+                    LogMessage(
+                        "UpdateSlewTrackingStateFromCoordinates",
+                        $"No coordinate change above the configured resolution " +
+                        $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds " +
+                        "after AbortSlew. GOTO state changed from Stopping to Idle.");
+
+                    ResetSlewTrackingState();
+
+                    return false;
+                }
+
+                return true;
+            }
+
             if (positionChanged)
             {
                 if (slewTrackingState != SlewTrackingState.Moving)
@@ -2193,8 +2258,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 return true;
             }
 
-            // Starting must not be interpreted as complete merely because
-            // movement has not yet been detected.
             // Starting must not be interpreted as complete merely because
             // movement has not yet been detected.
             if (slewTrackingState == SlewTrackingState.Starting)
