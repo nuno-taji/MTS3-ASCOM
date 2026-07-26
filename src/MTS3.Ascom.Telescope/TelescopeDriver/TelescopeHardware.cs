@@ -2125,7 +2125,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// Updates the driver-side GOTO monitoring state from the latest
         /// telescope coordinates.
         ///
-        /// This method does not communicate with the telescope.
+        /// This method normally updates driver-side state without communicating
+        /// with the telescope. If movement does not start within the allowed time,
+        /// it sends the stop-all-motion command as a safety action.
         ///
         /// connectionLock must already be held by the caller.
         /// </summary>
@@ -2212,13 +2214,25 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         $"MTS-3 accepted the GOTO start command, but no coordinate " +
                         $"change above the configured resolution was detected within " +
                         $"{timeSinceSlewStarted.TotalSeconds:F1} seconds. " +
-                        "Driver-side GOTO state was reset to Idle.");
+                        "Sending the stop-all-motion command as a safety action.");
 
-                    ResetSlewTrackingState();
+                    try
+                    {
+                        protocol.StopAllMotion();
+
+                        LogMessage(
+                            "UpdateSlewTrackingStateFromCoordinates",
+                            "Stop-all-motion command sent after the GOTO start timeout.");
+                    }
+                    finally
+                    {
+                        ResetSlewTrackingState();
+                    }
 
                     throw new ASCOM.InvalidOperationException(
                         "MTS-3 accepted the GOTO start command, but the telescope " +
-                        "did not begin moving within the allowed time.");
+                        "did not begin moving within the allowed time. " +
+                        "A stop-all-motion command was sent.");
                 }
 
                 return true;
