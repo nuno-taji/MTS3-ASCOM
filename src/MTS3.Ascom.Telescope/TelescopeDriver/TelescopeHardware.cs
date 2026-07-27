@@ -2289,7 +2289,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     }
                     finally
                     {
-                        ResetSlewTrackingState();
+                        slewTrackingState =
+                            SlewTrackingState.Stopping;
+
+                        lastSlewMotionUtc =
+                            nowUtc;
                     }
 
                     throw new ASCOM.InvalidOperationException(
