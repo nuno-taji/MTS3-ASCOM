@@ -8,6 +8,7 @@ public sealed class CoordinateFormatterTests
     [InlineData(0.0, "00:00:00")]
     [InlineData(12.5, "12:30:00")]
     [InlineData(23.9997222222, "23:59:59")]
+    [InlineData(23.9998888889, "00:00:00")]
     public void FormatRightAscension_ValidValue_ReturnsLongFormat(
         double hours,
         string expected)
@@ -21,6 +22,7 @@ public sealed class CoordinateFormatterTests
     [Theory]
     [InlineData(0.0, "+00*00:00")]
     [InlineData(30.5, "+30*30:00")]
+    [InlineData(30.0001388889, "+30*00:01")]
     [InlineData(-30.5, "-30*30:00")]
     [InlineData(90.0, "+90*00:00")]
     [InlineData(-90.0, "-90*00:00")]
