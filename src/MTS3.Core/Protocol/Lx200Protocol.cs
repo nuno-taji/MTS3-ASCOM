@@ -169,6 +169,12 @@ public sealed class Lx200Protocol
         _transport.Send(Lx200Commands.MoveWest);
     }
 
+    public void ToggleCoordinateFormat()
+    {
+        _transport.Send(
+            Lx200Commands.ToggleCoordinateFormat);
+    }
+
     public void StopAllMotion()
     {
         _transport.Send(Lx200Commands.StopAllMotion);

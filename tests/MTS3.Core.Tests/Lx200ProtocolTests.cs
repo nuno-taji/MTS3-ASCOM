@@ -272,6 +272,21 @@ public sealed class Lx200ProtocolTests
             Assert.Single(transport.SentCommands));
     }
 
+    [Fact]
+    public void ToggleCoordinateFormat_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+
+        protocol.ToggleCoordinateFormat();
+
+        Assert.Equal(
+            Lx200Commands.ToggleCoordinateFormat,
+            Assert.Single(transport.SentCommands));
+    }
+
     [Theory]
     [InlineData("North", Lx200Commands.StopNorth)]
     [InlineData("South", Lx200Commands.StopSouth)]

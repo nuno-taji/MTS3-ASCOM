@@ -20,6 +20,8 @@ public static class Lx200Commands
 
     public const string MoveWest = ":Mw#";
 
+    public const string ToggleCoordinateFormat = ":U#";
+
     public const string StopAllMotion = ":Q#";
 
     public const string StopNorth = ":Qn#";
