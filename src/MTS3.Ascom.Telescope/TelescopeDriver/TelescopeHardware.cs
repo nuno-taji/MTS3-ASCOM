@@ -2084,19 +2084,38 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 // a physical GOTO movement is required.
                 CaptureSlewTrackingBaseline();
 
+                string currentRightAscensionCoordinate =
+                    CoordinateFormatter.FormatRightAscension(
+                        previousSlewRightAscension);
+
+                string currentDeclinationCoordinate =
+                    CoordinateFormatter.FormatDeclination(
+                        previousSlewDeclination);
+
+                string targetRightAscensionCoordinate =
+                    CoordinateFormatter.FormatRightAscension(
+                        targetRightAscension);
+
+                string targetDeclinationCoordinate =
+                    CoordinateFormatter.FormatDeclination(
+                        targetDeclination);
+
                 bool slewRequired =
-                    HasSlewPositionChanged(
-                        targetRightAscension,
-                        targetDeclination,
-                        slewRightAscensionResolutionArcseconds,
-                        slewDeclinationResolutionArcseconds);
+                    !string.Equals(
+                        currentRightAscensionCoordinate,
+                        targetRightAscensionCoordinate,
+                        StringComparison.Ordinal) ||
+                    !string.Equals(
+                        currentDeclinationCoordinate,
+                        targetDeclinationCoordinate,
+                        StringComparison.Ordinal);
 
                 if (!slewRequired)
                 {
                     LogMessage(
                         "StartEquatorialSlewTracking",
-                        "The target is already within the configured " +
-                        "RA and Declination resolution. " +
+                        "The target coordinates match the current telescope coordinates " +
+                        "at the LX200 command resolution. " +
                         "No GOTO start command was sent.");
 
                     ResetSlewTrackingState();
