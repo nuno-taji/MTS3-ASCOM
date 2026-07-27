@@ -2110,6 +2110,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 switch (result)
                 {
                     case SlewStartResult.Started:
+                        slewStartedUtc =
+                            DateTime.UtcNow;
+
                         slewTrackingState =
                             SlewTrackingState.Starting;
 
