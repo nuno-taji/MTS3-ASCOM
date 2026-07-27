@@ -57,10 +57,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal const string siteElevationProfileName = "Site Elevation";
         internal const string siteElevationDefault = "";
 
-        // Initial driver-side settings for determining whether
-        // an equatorial GOTO is still moving or has settled.
-        // These values will be made configurable after the
-        // monitoring algorithm has been verified.
+        // Initial driver-side thresholds for detecting coordinate movement
+        // while monitoring an equatorial GOTO. These values do not limit
+        // the MTS-3 motor resolution, pointing accuracy or target coordinate
+        // resolution. They will be reviewed after the monitoring algorithm
+        // has been verified with the actual MTS-3 coordinate responses.
         private const double slewRightAscensionResolutionArcseconds =
             60.0;
 
