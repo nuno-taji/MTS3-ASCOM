@@ -41,6 +41,29 @@ public sealed class Lx200Protocol
         return CoordinateParser.ParseRightAscensionHours(response);
     }
 
+    public void EnsureLongRightAscensionFormat()
+    {
+        string response =
+            GetRightAscensionRaw();
+
+        if (CoordinateParser.IsLongRightAscensionFormat(response))
+        {
+            return;
+        }
+
+        ToggleCoordinateFormat();
+
+        string verificationResponse =
+            GetRightAscensionRaw();
+
+        if (!CoordinateParser.IsLongRightAscensionFormat(
+                verificationResponse))
+        {
+            throw new InvalidOperationException(
+                "赤経応答を長形式へ切り替えられませんでした。");
+        }
+    }
+
     public string GetDeclinationRaw()
     {
         return _transport.SendAndReadTerminated(

@@ -46,6 +46,88 @@ public sealed class Lx200ProtocolTests
     }
 
     [Fact]
+    public void EnsureLongRightAscensionFormat_AlreadyLong_DoesNotToggle()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:34:56");
+
+        protocol.Connect();
+
+        protocol.EnsureLongRightAscensionFormat();
+
+        Assert.Equal(
+            Lx200Commands.GetRightAscension,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
+    public void EnsureLongRightAscensionFormat_ShortFormat_TogglesAndVerifies()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:34.5");
+        transport.QueueTerminatedResponse("12:34:56");
+
+        protocol.Connect();
+
+        protocol.EnsureLongRightAscensionFormat();
+
+        Assert.Equal(
+            new[]
+            {
+                Lx200Commands.GetRightAscension,
+                Lx200Commands.ToggleCoordinateFormat,
+                Lx200Commands.GetRightAscension
+            },
+            transport.SentCommands);
+    }
+
+    [Fact]
+    public void EnsureLongRightAscensionFormat_RemainsShort_ThrowsException()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("12:34.5");
+        transport.QueueTerminatedResponse("12:34.6");
+
+        protocol.Connect();
+
+        Assert.Throws<InvalidOperationException>(
+            () => protocol.EnsureLongRightAscensionFormat());
+
+        Assert.Equal(
+            new[]
+            {
+                Lx200Commands.GetRightAscension,
+                Lx200Commands.ToggleCoordinateFormat,
+                Lx200Commands.GetRightAscension
+            },
+            transport.SentCommands);
+    }
+
+    [Fact]
+    public void EnsureLongRightAscensionFormat_InvalidResponse_DoesNotToggle()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse("invalid");
+
+        protocol.Connect();
+
+        Assert.ThrowsAny<Exception>(
+            () => protocol.EnsureLongRightAscensionFormat());
+
+        Assert.Equal(
+            Lx200Commands.GetRightAscension,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
     public void GetRightAscensionHours_ParsesResponse()
     {
         using var transport = new FakeMountTransport();
