@@ -33,4 +33,6 @@ public sealed class SerialTransportOptions
 
     public TimeSpan WriteTimeout { get; set; } =
         TimeSpan.FromSeconds(2);
+
+    public Action<string>? TraceMessage { get; set; }
 }

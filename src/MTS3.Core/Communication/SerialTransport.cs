@@ -6,6 +6,7 @@ namespace MTS3.Core.Communication;
 public sealed class SerialTransport : IMountTransport
 {
     private readonly SerialPort _serialPort;
+    private readonly Action<string>? _traceMessage;
     private readonly object _syncRoot = new();
 
     private bool _disposed;
@@ -23,6 +24,8 @@ public sealed class SerialTransport : IMountTransport
                 "COMポート名を指定してください。",
                 nameof(options));
         }
+
+        _traceMessage = options.TraceMessage;
 
         _serialPort = new SerialPort
         {
@@ -89,6 +92,8 @@ public sealed class SerialTransport : IMountTransport
             ThrowIfNotConnected();
 
             _serialPort.Write(command);
+
+            TraceMessage($"TX: {command}");
         }
     }
 
@@ -105,7 +110,15 @@ public sealed class SerialTransport : IMountTransport
 
             _serialPort.Write(command);
 
-            return _serialPort.ReadTo(terminator.ToString());
+            TraceMessage($"TX: {command}");
+
+            string response =
+                _serialPort.ReadTo(
+                    terminator.ToString());
+
+            TraceMessage($"RX: {response}");
+
+            return response;
         }
     }
 
@@ -196,6 +209,22 @@ public sealed class SerialTransport : IMountTransport
             throw new ArgumentException(
                 "送信するコマンドを指定してください。",
                 nameof(command));
+        }
+    }
+
+    private void TraceMessage(string message)
+    {
+        if (_traceMessage == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _traceMessage(message);
+        }
+        catch
+        {
         }
     }
 

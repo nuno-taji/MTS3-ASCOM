@@ -441,6 +441,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             SerialTransportOptions options =
                             new SerialTransportOptions(comPort);
 
+                            options.TraceMessage =
+                                message => LogMessage(
+                                    "SerialTransport",
+                                    message);
+
                             newTransport = new SerialTransport(options);
 
                             Lx200Protocol newProtocol =
