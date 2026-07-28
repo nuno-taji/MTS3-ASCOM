@@ -33,6 +33,18 @@ public sealed class CoordinateParserTests
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("invalid")]
+    [InlineData("24:00:00")]
+    [InlineData("12:60:00")]
+    public void IsLongRightAscensionFormat_InvalidValue_ThrowsException(
+        string value)
+    {
+        Assert.ThrowsAny<Exception>(
+            () => CoordinateParser.IsLongRightAscensionFormat(value));
+    }
+
+    [Theory]
     [InlineData("+30*30", 30.5)]
     [InlineData("-30*30", -30.5)]
     [InlineData("+12*34:56", 12.5822222222)]

@@ -19,6 +19,8 @@ public static class CoordinateParser
     {
         ValidateValue(value, nameof(value));
 
+        ParseRightAscensionHours(value);
+
         Match match =
             RightAscensionRegex.Match(
                 value.Trim());
