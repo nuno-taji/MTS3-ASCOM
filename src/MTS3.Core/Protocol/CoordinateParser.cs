@@ -15,6 +15,23 @@ public static class CoordinateParser
          @"^(?<sign>[+-])(?<degrees>\d{2})[*°:](?<minutes>\d{2})(?::(?<seconds>\d{2}(?:\.\d+)?))?$",
          RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    public static bool IsLongRightAscensionFormat(string value)
+    {
+        ValidateValue(value, nameof(value));
+
+        Match match =
+            RightAscensionRegex.Match(
+                value.Trim());
+
+        if (!match.Success)
+        {
+            throw new FormatException(
+                $"赤経の形式が正しくありません: {value}");
+        }
+
+        return match.Groups["seconds"].Success;
+    }
+
     public static double ParseRightAscensionHours(string value)
     {
         ValidateValue(value, nameof(value));

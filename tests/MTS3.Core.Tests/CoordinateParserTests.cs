@@ -19,6 +19,20 @@ public sealed class CoordinateParserTests
     }
 
     [Theory]
+    [InlineData("12:34.5", false)]
+    [InlineData("12:34:56", true)]
+    [InlineData("12:34:56.7", true)]
+    public void IsLongRightAscensionFormat_ValidValue_ReturnsExpectedResult(
+        string value,
+        bool expected)
+    {
+        bool result =
+            CoordinateParser.IsLongRightAscensionFormat(value);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Theory]
     [InlineData("+30*30", 30.5)]
     [InlineData("-30*30", -30.5)]
     [InlineData("+12*34:56", 12.5822222222)]
