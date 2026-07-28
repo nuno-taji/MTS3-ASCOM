@@ -454,6 +454,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                                     $"MTS-3への接続に失敗しました。COMポート: {comPort}");
                             }
 
+                            newProtocol.EnsureLongRightAscensionFormat();
+
                             transport = newTransport;
                             protocol = newProtocol;
                             connectedState = true;
