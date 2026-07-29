@@ -119,6 +119,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static double previousSlewRightAscension;
         private static double previousSlewDeclination;
 
+        private static double slewTargetRightAscension;
+        private static double slewTargetDeclination;
+
         private static DateTime slewStartedUtc =
             DateTime.MinValue;
 
@@ -2131,6 +2134,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     return false;
                 }
 
+                slewTargetRightAscension =
+                    targetRightAscension;
+
+                slewTargetDeclination =
+                    targetDeclination;
+
+                LogMessage(
+                    "StartEquatorialSlewTracking",
+                    $"Stored GOTO target coordinates. " +
+                    $"RA: {slewTargetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                    $"Dec: {slewTargetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
                 SlewStartResult result =
                     protocol.StartSlew();
 
@@ -2483,6 +2498,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
             previousSlewRightAscension = 0.0;
             previousSlewDeclination = 0.0;
+
+            slewTargetRightAscension = 0.0;
+            slewTargetDeclination = 0.0;
 
             slewStartedUtc = DateTime.MinValue;
             lastSlewMotionUtc = DateTime.MinValue;
