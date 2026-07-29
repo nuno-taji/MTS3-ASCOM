@@ -2309,6 +2309,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         currentRightAscension,
                         currentDeclination);
 
+                    if (HasSlewStoppingTimedOut(nowUtc))
+                    {
+                        LogMessage(
+                            "UpdateSlewTrackingStateFromCoordinates",
+                            "Coordinate movement is still detected after the stop-all-motion timeout. " +
+                            "GOTO state remains Stopping.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "The telescope is still moving after the stop-all-motion timeout. " +
+                            "The driver will keep the GOTO state as Stopping.");
+                    }
+
                     LogMessage(
                         "UpdateSlewTrackingStateFromCoordinates",
                         "Coordinate movement is still detected after AbortSlew. " +
