@@ -2438,6 +2438,45 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         }
 
         /// <summary>
+        /// Determines whether the current telescope coordinates match the
+        /// stored GOTO target at the LX200 command coordinate resolution.
+        ///
+        /// This method does not communicate with the telescope.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool IsSlewTargetReached(
+            double currentRightAscension,
+            double currentDeclination)
+        {
+            string currentRightAscensionCoordinate =
+                CoordinateFormatter.FormatRightAscension(
+                    currentRightAscension);
+
+            string currentDeclinationCoordinate =
+                CoordinateFormatter.FormatDeclination(
+                    currentDeclination);
+
+            string targetRightAscensionCoordinate =
+                CoordinateFormatter.FormatRightAscension(
+                    slewTargetRightAscension);
+
+            string targetDeclinationCoordinate =
+                CoordinateFormatter.FormatDeclination(
+                    slewTargetDeclination);
+
+            return
+                string.Equals(
+                    currentRightAscensionCoordinate,
+                    targetRightAscensionCoordinate,
+                    StringComparison.Ordinal) &&
+                string.Equals(
+                    currentDeclinationCoordinate,
+                    targetDeclinationCoordinate,
+                    StringComparison.Ordinal);
+        }
+
+        /// <summary>
         /// Determines whether the telescope coordinates have changed by more
         /// than the configured RA or Declination resolution.
         ///
