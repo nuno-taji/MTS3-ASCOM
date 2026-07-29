@@ -2636,6 +2636,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
             slewStartedUtc = DateTime.MinValue;
             lastSlewMotionUtc = DateTime.MinValue;
+            slewStoppingStartedUtc = DateTime.MinValue;
         }
         // Useful methods that can be used as required to help with driver development
 
