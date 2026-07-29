@@ -694,6 +694,16 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 CheckConnected("AbortSlew");
 
+                if (slewTrackingState == SlewTrackingState.Stopping)
+                {
+                    LogMessage(
+                        "AbortSlew",
+                        "Stop-all-motion command was already sent. " +
+                        "Waiting for coordinate monitoring to confirm that movement has stopped.");
+
+                    return;
+                }
+
                 LogMessage(
                     "AbortSlew",
                     $"Sending stop-all-motion command to MTS-3. " +
