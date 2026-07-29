@@ -2373,15 +2373,25 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 if (timeSinceLastMotion >= slewSettleTime)
                 {
-                    LogMessage(
-                        "UpdateSlewTrackingStateFromCoordinates",
-                        $"No coordinate change above the configured resolution " +
-                        $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds. " +
-                        "GOTO state changed from Settling to Idle.");
+                    bool targetReached =
+                        IsSlewTargetReached(
+                            currentRightAscension,
+                            currentDeclination);
 
-                    ResetSlewTrackingState();
+                    if (targetReached)
+                    {
+                        LogMessage(
+                            "UpdateSlewTrackingStateFromCoordinates",
+                            $"No coordinate change above the configured resolution " +
+                            $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds, " +
+                            "and the current coordinates match the stored GOTO target " +
+                            "at the LX200 command resolution. " +
+                            "GOTO state changed from Settling to Idle.");
 
-                    return false;
+                        ResetSlewTrackingState();
+
+                        return false;
+                    }
                 }
             }
 
