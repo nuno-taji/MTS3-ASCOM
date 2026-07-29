@@ -408,6 +408,23 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
             }
         }
+
+        /// <summary>
+        /// Determines whether the final ASCOM client disconnect should send
+        /// a stop-all-motion command for an active driver-managed GOTO.
+        ///
+        /// This method does not communicate with the telescope.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool ShouldStopSlewBeforeFinalDisconnect()
+        {
+            return
+                slewTrackingState == SlewTrackingState.Starting ||
+                slewTrackingState == SlewTrackingState.Moving ||
+                slewTrackingState == SlewTrackingState.Settling;
+        }
+
         /// <summary>
         /// Synchronously connects to or disconnects from the hardware
         /// </summary>
