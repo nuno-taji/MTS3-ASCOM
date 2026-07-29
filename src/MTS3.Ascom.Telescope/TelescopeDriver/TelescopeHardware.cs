@@ -77,6 +77,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static readonly TimeSpan slewTargetMismatchTimeout =
             TimeSpan.FromSeconds(30.0);
 
+        private static readonly TimeSpan slewStoppingTimeout =
+            TimeSpan.FromSeconds(30.0);
+
         private static string DriverProgId = ""; // ASCOM DeviceID (COM ProgID) for this driver, the value is set by the driver's class initialiser.
         private static string DriverDescription = ""; // The value is set by the driver's class initialiser.
 
@@ -129,6 +132,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             DateTime.MinValue;
 
         private static DateTime lastSlewMotionUtc =
+            DateTime.MinValue;
+
+        private static DateTime slewStoppingStartedUtc =
             DateTime.MinValue;
 
         /// <summary>
