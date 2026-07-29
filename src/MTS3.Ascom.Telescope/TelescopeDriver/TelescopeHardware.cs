@@ -736,6 +736,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 slewTrackingState =
                     SlewTrackingState.Stopping;
 
+                slewStoppingStartedUtc = DateTime.UtcNow;
+
                 lastSlewMotionUtc =
                     DateTime.UtcNow;
 
