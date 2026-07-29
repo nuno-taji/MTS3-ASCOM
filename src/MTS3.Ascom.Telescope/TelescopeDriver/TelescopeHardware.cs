@@ -347,7 +347,17 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 {
                     if (protocol != null && protocol.IsConnected)
                     {
-                        protocol.Disconnect();
+                        try
+                        {
+                            if (ShouldStopSlewBeforeFinalDisconnect())
+                            {
+                                protocol.StopAllMotion();
+                            }
+                        }
+                        finally
+                        {
+                            protocol.Disconnect();
+                        }
                     }
                 }
                 catch (Exception ex)
