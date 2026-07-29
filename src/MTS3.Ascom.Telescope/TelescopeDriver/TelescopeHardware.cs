@@ -2397,6 +2397,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         slewTrackingState =
                             SlewTrackingState.Stopping;
 
+                        slewStoppingStartedUtc =
+                            nowUtc;
+
                         lastSlewMotionUtc =
                             nowUtc;
                     }
@@ -2474,6 +2477,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         {
                             slewTrackingState =
                                 SlewTrackingState.Stopping;
+
+                            slewStoppingStartedUtc =
+                                nowUtc;
 
                             lastSlewMotionUtc =
                                 nowUtc;
