@@ -23,6 +23,7 @@ using ASCOM.DeviceInterface;
 using ASCOM.Utilities;
 using MTS3.Core.Communication;
 using MTS3.Core.Protocol;
+using MTS3.Core.Safety;
 
 namespace ASCOM.MtsMTS3Telescope.Telescope
 {
@@ -444,8 +445,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         private static bool HasSlewStoppingTimedOut(DateTime nowUtc)
         {
-            return slewStoppingStartedUtc != DateTime.MinValue &&
-                   nowUtc - slewStoppingStartedUtc >= slewStoppingTimeout;
+            return SlewStopTimeout.HasTimedOut(
+                slewStoppingStartedUtc,
+                nowUtc,
+                slewStoppingTimeout);
         }
 
         /// <summary>
