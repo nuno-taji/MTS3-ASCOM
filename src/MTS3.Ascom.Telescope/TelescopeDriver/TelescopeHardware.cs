@@ -442,6 +442,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 slewTrackingState == SlewTrackingState.Settling;
         }
 
+        private static bool HasSlewStoppingTimedOut(DateTime nowUtc)
+        {
+            return slewStoppingStartedUtc != DateTime.MinValue &&
+                   nowUtc - slewStoppingStartedUtc >= slewStoppingTimeout;
+        }
+
         /// <summary>
         /// Synchronously connects to or disconnects from the hardware
         /// </summary>
