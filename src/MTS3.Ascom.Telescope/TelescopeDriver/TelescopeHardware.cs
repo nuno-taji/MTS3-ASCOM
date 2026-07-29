@@ -387,6 +387,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 protocol = null;
                 transport = null;
                 connectedState = false;
+                ResetSlewTrackingState();
                 uniqueIds.Clear();
             }
 
