@@ -2395,6 +2395,37 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                         return false;
                     }
+
+                    if (timeSinceLastMotion >= slewTargetMismatchTimeout)
+                    {
+                        LogMessage(
+                            "UpdateSlewTrackingStateFromCoordinates",
+                            $"No coordinate change above the configured resolution " +
+                            $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds, " +
+                            "but the current coordinates do not match the stored GOTO target. " +
+                            "Sending the stop-all-motion command as a safety action.");
+
+                        try
+                        {
+                            protocol.StopAllMotion();
+
+                            LogMessage(
+                                "UpdateSlewTrackingStateFromCoordinates",
+                                "Stop-all-motion command sent after the GOTO target mismatch timeout.");
+                        }
+                        finally
+                        {
+                            slewTrackingState =
+                                SlewTrackingState.Stopping;
+
+                            lastSlewMotionUtc =
+                                nowUtc;
+                        }
+
+                        throw new ASCOM.InvalidOperationException(
+                            "The telescope stopped moving before reaching the requested " +
+                            "GOTO target. A stop-all-motion command was sent.");
+                    }
                 }
             }
 
