@@ -2326,7 +2326,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                     LogMessage(
                         "UpdateSlewTrackingStateFromCoordinates",
-                        "Coordinate movement is still detected after AbortSlew. " +
+                        "Coordinate movement is still detected after the stop-all-motion command. " +
                         "GOTO state remains Stopping.");
 
                     return true;
@@ -2347,7 +2347,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         "UpdateSlewTrackingStateFromCoordinates",
                         $"No coordinate change above the configured resolution " +
                         $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds " +
-                        "after AbortSlew. GOTO state changed from Stopping to Idle.");
+                        "after the stop-all-motion command. GOTO state changed from Stopping to Idle.");
 
                     ResetSlewTrackingState();
 
