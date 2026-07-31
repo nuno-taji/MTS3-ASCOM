@@ -1650,73 +1650,92 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         "SlewToCoordinatesAsync");
                 }
 
-                // Validate both coordinates before writing either one
-                // to the MTS-3.
-                ValidateEquatorialSlewCoordinates(
+                StartEquatorialSlewToCoordinates(
                     RightAscension,
-                    Declination);
-
-                if (slewTrackingState != SlewTrackingState.Idle)
-                {
-                    throw new ASCOM.InvalidOperationException(
-                        "A GOTO operation is already in progress.");
-                }
-
-                LogMessage(
-                    "SlewToCoordinatesAsync",
-                    $"Preparing equatorial GOTO. " +
-                    $"RA: {RightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
-                    $"Dec: {Declination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
-
-                bool rightAscensionAccepted =
-                    protocol.SetTargetRightAscension(
-                        RightAscension);
-
-                if (!rightAscensionAccepted)
-                {
-                    LogMessage(
-                        "SlewToCoordinatesAsync",
-                        "MTS-3 rejected the target right ascension.");
-
-                    throw new ASCOM.InvalidOperationException(
-                        "MTS-3 rejected the target right ascension.");
-                }
-
-                bool declinationAccepted =
-                    protocol.SetTargetDeclination(
-                        Declination);
-
-                if (!declinationAccepted)
-                {
-                    LogMessage(
-                        "SlewToCoordinatesAsync",
-                        "MTS-3 rejected the target declination. " +
-                        "The GOTO start command was not sent.");
-
-                    throw new ASCOM.InvalidOperationException(
-                        "MTS-3 rejected the target declination.");
-                }
-
-                bool slewStarted =
-                    StartEquatorialSlewTracking(
-                        RightAscension,
-                        Declination);
-
-                if (slewStarted)
-                {
-                    LogMessage(
-                        "SlewToCoordinatesAsync",
-                        "The GOTO start command was accepted. " +
-                        "The method is returning with Slewing set to True.");
-                }
-                else
-                {
-                    LogMessage(
-                        "SlewToCoordinatesAsync",
-                        "The target was already within the configured " +
-                        "coordinate resolution. No GOTO movement was started.");
-                }
+                    Declination,
+                    "SlewToCoordinatesAsync");
             }
+        }
+
+        /// <summary>
+        /// Validates the requested equatorial coordinates, writes them to the
+        /// MTS-3 and starts driver-side GOTO monitoring.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool StartEquatorialSlewToCoordinates(
+            double rightAscension,
+            double declination,
+            string operationName)
+        {
+            // Validate both coordinates before writing either one
+            // to the MTS-3.
+            ValidateEquatorialSlewCoordinates(
+                rightAscension,
+                declination);
+
+            if (slewTrackingState != SlewTrackingState.Idle)
+            {
+                throw new ASCOM.InvalidOperationException(
+                    "A GOTO operation is already in progress.");
+            }
+
+            LogMessage(
+                operationName,
+                $"Preparing equatorial GOTO. " +
+                $"RA: {rightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                $"Dec: {declination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+            bool rightAscensionAccepted =
+                protocol.SetTargetRightAscension(
+                    rightAscension);
+
+            if (!rightAscensionAccepted)
+            {
+                LogMessage(
+                    operationName,
+                    "MTS-3 rejected the target right ascension.");
+
+                throw new ASCOM.InvalidOperationException(
+                    "MTS-3 rejected the target right ascension.");
+            }
+
+            bool declinationAccepted =
+                protocol.SetTargetDeclination(
+                    declination);
+
+            if (!declinationAccepted)
+            {
+                LogMessage(
+                    operationName,
+                    "MTS-3 rejected the target declination. " +
+                    "The GOTO start command was not sent.");
+
+                throw new ASCOM.InvalidOperationException(
+                    "MTS-3 rejected the target declination.");
+            }
+
+            bool slewStarted =
+                StartEquatorialSlewTracking(
+                    rightAscension,
+                    declination);
+
+            if (slewStarted)
+            {
+                LogMessage(
+                    operationName,
+                    "The GOTO start command was accepted. " +
+                    "The method is returning with Slewing set to True.");
+            }
+            else
+            {
+                LogMessage(
+                    operationName,
+                    "The target was already within the configured " +
+                    "coordinate resolution. No GOTO movement was started.");
+            }
+
+            return slewStarted;
         }
 
         /// <summary>
