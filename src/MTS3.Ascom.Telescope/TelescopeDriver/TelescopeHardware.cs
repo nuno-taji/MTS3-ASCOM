@@ -2184,31 +2184,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 // a physical GOTO movement is required.
                 CaptureSlewTrackingBaseline();
 
-                string currentRightAscensionCoordinate =
-                    CoordinateFormatter.FormatRightAscension(
-                        previousSlewRightAscension);
-
-                string currentDeclinationCoordinate =
-                    CoordinateFormatter.FormatDeclination(
-                        previousSlewDeclination);
-
-                string targetRightAscensionCoordinate =
-                    CoordinateFormatter.FormatRightAscension(
-                        targetRightAscension);
-
-                string targetDeclinationCoordinate =
-                    CoordinateFormatter.FormatDeclination(
-                        targetDeclination);
-
                 bool slewRequired =
-                    !string.Equals(
-                        currentRightAscensionCoordinate,
-                        targetRightAscensionCoordinate,
-                        StringComparison.Ordinal) ||
-                    !string.Equals(
-                        currentDeclinationCoordinate,
-                        targetDeclinationCoordinate,
-                        StringComparison.Ordinal);
+                    !SlewTargetMatch.IsMatch(
+                        previousSlewRightAscension,
+                        previousSlewDeclination,
+                        targetRightAscension,
+                        targetDeclination);
 
                 if (!slewRequired)
                 {
