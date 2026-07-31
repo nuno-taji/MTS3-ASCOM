@@ -2625,8 +2625,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         }
 
         /// <summary>
-        /// Determines whether the telescope coordinates have changed by more
-        /// than the configured RA or Declination resolution.
+        /// Determines whether the telescope coordinates have changed by at least
+        /// the configured RA or Declination resolution.
         ///
         /// connectionLock must already be held by the caller.
         /// </summary>
