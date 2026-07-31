@@ -1811,12 +1811,58 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static void SlewToTarget()
         {
-            LogMessage(
-                "SlewToTarget",
-                "Not implemented");
+            bool slewStarted;
 
-            throw new MethodNotImplementedException(
-                "SlewToTarget");
+            lock (connectionLock)
+            {
+                CheckConnected("SlewToTarget");
+
+                // Keep the equatorial GOTO implementation inaccessible until
+                // synchronous and asynchronous slewing, state monitoring and
+                // hardware safety checks are ready to be enabled together.
+                if (!CanSlew)
+                {
+                    LogMessage(
+                        "SlewToTarget",
+                        "Equatorial synchronous GOTO is currently disabled. " +
+                        "No command was sent to the MTS-3.");
+
+                    throw new MethodNotImplementedException(
+                        "SlewToTarget");
+                }
+
+                if (slewTrackingState != SlewTrackingState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "A GOTO operation is already in progress.");
+                }
+
+                double targetRightAscension =
+                    protocol.GetTargetRightAscensionHours();
+
+                double targetDeclination =
+                    protocol.GetTargetDeclinationDegrees();
+
+                LogMessage(
+                    "SlewToTarget",
+                    $"Using the target coordinates stored in the MTS-3. " +
+                    $"RA: {targetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                    $"Dec: {targetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                slewStarted =
+                    StartEquatorialSlewToCoordinates(
+                        targetRightAscension,
+                        targetDeclination,
+                        "SlewToTarget");
+            }
+
+            // Do not hold connectionLock while waiting. This allows the STA
+            // message loop to process AbortSlew, disconnect and status requests.
+            if (slewStarted)
+            {
+                WaitForEquatorialSlewCompletion(
+                    "SlewToTarget");
+            }
         }
 
         /// <summary>
