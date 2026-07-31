@@ -2597,31 +2597,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double currentRightAscension,
             double currentDeclination)
         {
-            string currentRightAscensionCoordinate =
-                CoordinateFormatter.FormatRightAscension(
-                    currentRightAscension);
-
-            string currentDeclinationCoordinate =
-                CoordinateFormatter.FormatDeclination(
-                    currentDeclination);
-
-            string targetRightAscensionCoordinate =
-                CoordinateFormatter.FormatRightAscension(
-                    slewTargetRightAscension);
-
-            string targetDeclinationCoordinate =
-                CoordinateFormatter.FormatDeclination(
-                    slewTargetDeclination);
-
-            return
-                string.Equals(
-                    currentRightAscensionCoordinate,
-                    targetRightAscensionCoordinate,
-                    StringComparison.Ordinal) &&
-                string.Equals(
-                    currentDeclinationCoordinate,
-                    targetDeclinationCoordinate,
-                    StringComparison.Ordinal);
+            return SlewTargetMatch.IsMatch(
+                currentRightAscension,
+                currentDeclination,
+                slewTargetRightAscension,
+                slewTargetDeclination);
         }
 
         /// <summary>
