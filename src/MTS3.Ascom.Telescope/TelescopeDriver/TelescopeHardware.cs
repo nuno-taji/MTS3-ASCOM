@@ -1615,12 +1615,40 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double RightAscension,
             double Declination)
         {
-            LogMessage(
-                "SlewToCoordinates",
-                "Not implemented");
+            bool slewStarted;
 
-            throw new MethodNotImplementedException(
-                "SlewToCoordinates");
+            lock (connectionLock)
+            {
+                CheckConnected("SlewToCoordinates");
+
+                // Keep the equatorial GOTO implementation inaccessible until
+                // synchronous and asynchronous slewing, state monitoring and
+                // hardware safety checks are ready to be enabled together.
+                if (!CanSlew)
+                {
+                    LogMessage(
+                        "SlewToCoordinates",
+                        "Equatorial synchronous GOTO is currently disabled. " +
+                        "No command was sent to the MTS-3.");
+
+                    throw new MethodNotImplementedException(
+                        "SlewToCoordinates");
+                }
+
+                slewStarted =
+                    StartEquatorialSlewToCoordinates(
+                        RightAscension,
+                        Declination,
+                        "SlewToCoordinates");
+            }
+
+            // Do not hold connectionLock while waiting. This allows the STA
+            // message loop to process AbortSlew, disconnect and status requests.
+            if (slewStarted)
+            {
+                WaitForEquatorialSlewCompletion(
+                    "SlewToCoordinates");
+            }
         }
 
         /// <summary>
@@ -1728,7 +1756,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 LogMessage(
                     operationName,
                     "The GOTO start command was accepted. " +
-                    "The method is returning with Slewing set to True.");
+                    "Driver-side GOTO monitoring is active.");
             }
             else
             {
