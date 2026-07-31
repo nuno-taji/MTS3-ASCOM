@@ -2506,7 +2506,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         return false;
                     }
 
-                    if (timeSinceLastMotion >= slewTargetMismatchTimeout)
+                    if (global::MTS3.Core.Safety.SlewTargetMismatchTimeout.HasTimedOut(
+                            lastSlewMotionUtc,
+                            nowUtc,
+                            slewTargetMismatchTimeout))
                     {
                         LogMessage(
                             "UpdateSlewTrackingStateFromCoordinates",
