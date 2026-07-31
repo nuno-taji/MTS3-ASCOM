@@ -2367,7 +2367,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 TimeSpan timeSinceLastMotion =
                     nowUtc - lastSlewMotionUtc;
 
-                if (timeSinceLastMotion >= slewSettleTime)
+                if (global::MTS3.Core.Safety.SlewSettleTime.HasElapsed(
+                        lastSlewMotionUtc,
+                        nowUtc,
+                        slewSettleTime))
                 {
                     LogMessage(
                         "UpdateSlewTrackingStateFromCoordinates",
@@ -2478,7 +2481,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 TimeSpan timeSinceLastMotion =
                     nowUtc - lastSlewMotionUtc;
 
-                if (timeSinceLastMotion >= slewSettleTime)
+                if (global::MTS3.Core.Safety.SlewSettleTime.HasElapsed(
+                        lastSlewMotionUtc,
+                        nowUtc,
+                        slewSettleTime))
                 {
                     bool targetReached =
                         IsSlewTargetReached(
