@@ -2641,34 +2641,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 return false;
             }
 
-            double rightAscensionDifferenceHours =
-                Math.Abs(
-                    currentRightAscension -
-                    previousSlewRightAscension);
-
-            // Use the shorter distance across the 0 / 24 hour boundary.
-            if (rightAscensionDifferenceHours > 12.0)
-            {
-                rightAscensionDifferenceHours =
-                    24.0 - rightAscensionDifferenceHours;
-            }
-
-            double rightAscensionDifferenceArcseconds =
-                rightAscensionDifferenceHours *
-                15.0 *
-                3600.0;
-
-            double declinationDifferenceArcseconds =
-                Math.Abs(
-                    currentDeclination -
-                    previousSlewDeclination) *
-                3600.0;
-
-            return
-                rightAscensionDifferenceArcseconds >
-                    rightAscensionResolutionArcseconds ||
-                declinationDifferenceArcseconds >
-                    declinationResolutionArcseconds;
+            return SlewPositionChange.HasChanged(
+                currentRightAscension,
+                currentDeclination,
+                previousSlewRightAscension,
+                previousSlewDeclination,
+                rightAscensionResolutionArcseconds,
+                declinationResolutionArcseconds);
         }
 
         #region Private properties and methods
