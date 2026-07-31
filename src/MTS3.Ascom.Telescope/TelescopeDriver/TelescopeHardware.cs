@@ -711,10 +711,36 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 if (slewTrackingState == SlewTrackingState.Stopping)
                 {
+                    DateTime nowUtc =
+                        DateTime.UtcNow;
+
+                    if (!HasSlewStoppingTimedOut(nowUtc))
+                    {
+                        LogMessage(
+                            "AbortSlew",
+                            "Stop-all-motion command was already sent. " +
+                            "Waiting for coordinate monitoring to confirm that movement has stopped.");
+
+                        return;
+                    }
+
                     LogMessage(
                         "AbortSlew",
-                        "Stop-all-motion command was already sent. " +
-                        "Waiting for coordinate monitoring to confirm that movement has stopped.");
+                        "The stop-all-motion timeout elapsed while the GOTO state was still Stopping. " +
+                        "Resending the stop-all-motion command to MTS-3.");
+
+                    protocol.StopAllMotion();
+
+                    slewStoppingStartedUtc =
+                        nowUtc;
+
+                    lastSlewMotionUtc =
+                        nowUtc;
+
+                    LogMessage(
+                        "AbortSlew",
+                        "Stop-all-motion command resent successfully. " +
+                        "The GOTO state remains Stopping.");
 
                     return;
                 }
