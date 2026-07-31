@@ -81,6 +81,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static readonly TimeSpan slewStoppingTimeout =
             TimeSpan.FromSeconds(30.0);
 
+        private static readonly TimeSpan synchronousSlewPollingInterval =
+            TimeSpan.FromMilliseconds(500.0);
+
         private static string DriverProgId = ""; // ASCOM DeviceID (COM ProgID) for this driver, the value is set by the driver's class initialiser.
         private static string DriverDescription = ""; // The value is set by the driver's class initialiser.
 
@@ -1736,6 +1739,42 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
 
             return slewStarted;
+        }
+
+        /// <summary>
+        /// Waits until driver-side equatorial GOTO monitoring reports that
+        /// movement has completed.
+        ///
+        /// connectionLock must not be held by the caller.
+        /// </summary>
+        private static void WaitForEquatorialSlewCompletion(
+            string operationName)
+        {
+            LogMessage(
+                operationName,
+                "Waiting for the synchronous GOTO to complete.");
+
+            while (true)
+            {
+                // Keep the STA Local Server message loop responsive while the
+                // synchronous ASCOM method waits for the physical GOTO to finish.
+                if (Application.MessageLoop)
+                {
+                    Application.DoEvents();
+                }
+
+                if (!Slewing)
+                {
+                    LogMessage(
+                        operationName,
+                        "The synchronous GOTO completed.");
+
+                    return;
+                }
+
+                System.Threading.Thread.Sleep(
+                    synchronousSlewPollingInterval);
+            }
         }
 
         /// <summary>
