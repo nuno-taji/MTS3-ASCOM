@@ -2416,7 +2416,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 TimeSpan timeSinceSlewStarted =
                     nowUtc - slewStartedUtc;
 
-                if (timeSinceSlewStarted >= slewStartTimeout)
+                if (SlewStartTimeout.HasTimedOut(
+                        slewStartedUtc,
+                        nowUtc,
+                        slewStartTimeout))
                 {
                     LogMessage(
                         "UpdateSlewTrackingStateFromCoordinates",
