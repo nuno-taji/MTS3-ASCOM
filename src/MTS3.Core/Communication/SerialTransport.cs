@@ -160,6 +160,8 @@ public sealed class SerialTransport : IMountTransport
 
             _serialPort.Write(command);
 
+            TraceMessage($"TX: {command}");
+
             int receivedValue = _serialPort.ReadChar();
 
             char firstCharacter =
@@ -167,7 +169,12 @@ public sealed class SerialTransport : IMountTransport
 
             if (firstCharacter == singleCharacterResponse)
             {
-                return firstCharacter.ToString();
+                string response =
+                    firstCharacter.ToString();
+
+                TraceMessage($"RX: {response}");
+
+                return response;
             }
 
             try
@@ -176,7 +183,12 @@ public sealed class SerialTransport : IMountTransport
                     _serialPort.ReadTo(
                         terminator.ToString());
 
-                return $"{firstCharacter}{remainingResponse}";
+                string response =
+                    $"{firstCharacter}{remainingResponse}";
+
+                TraceMessage($"RX: {response}");
+
+                return response;
             }
             catch (TimeoutException)
             {
@@ -185,7 +197,12 @@ public sealed class SerialTransport : IMountTransport
                 // 持ち越さないよう受信バッファーを空にする。
                 _serialPort.DiscardInBuffer();
 
-                return firstCharacter.ToString();
+                string response =
+                    firstCharacter.ToString();
+
+                TraceMessage($"RX: {response}");
+
+                return response;
             }
         }
     }
