@@ -1912,9 +1912,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     $"RA: {targetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
                     $"Dec: {targetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
 
-                SlewToCoordinatesAsync(
+                StartEquatorialSlewToCoordinates(
                     targetRightAscension,
-                    targetDeclination);
+                    targetDeclination,
+                    "SlewToTargetAsync");
             }
         }
         /// <summary>
