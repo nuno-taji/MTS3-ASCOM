@@ -84,6 +84,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static readonly TimeSpan synchronousSlewPollingInterval =
             TimeSpan.FromMilliseconds(500.0);
 
+        private const bool equatorialSlewEnabled = false;
+
         private static string DriverProgId = ""; // ASCOM DeviceID (COM ProgID) for this driver, the value is set by the driver's class initialiser.
         private static string DriverDescription = ""; // The value is set by the driver's class initialiser.
 
@@ -1018,8 +1020,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("CanSlew", "Get - " + false.ToString());
-                return false;
+                LogMessage(
+                    "CanSlew",
+                    "Get - " + equatorialSlewEnabled.ToString());
+
+                return equatorialSlewEnabled;
             }
         }
 
@@ -1054,8 +1059,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("CanSlewAsync", "Get - " + false.ToString());
-                return false;
+                LogMessage(
+                    "CanSlewAsync",
+                    "Get - " + equatorialSlewEnabled.ToString());
+
+                return equatorialSlewEnabled;
             }
         }
 
