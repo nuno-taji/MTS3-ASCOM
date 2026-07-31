@@ -133,9 +133,16 @@ public sealed class SerialTransport : IMountTransport
 
             _serialPort.Write(command);
 
+            TraceMessage($"TX: {command}");
+
             int receivedValue = _serialPort.ReadChar();
 
-            return checked((char)receivedValue);
+            char response =
+                checked((char)receivedValue);
+
+            TraceMessage($"RX: {response}");
+
+            return response;
         }
     }
 
