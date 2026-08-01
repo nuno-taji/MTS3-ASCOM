@@ -86,6 +86,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         private const bool equatorialSlewEnabled = true;
 
+        private const bool equatorialSyncEnabled = false;
+
         private static string DriverProgId = ""; // ASCOM DeviceID (COM ProgID) for this driver, the value is set by the driver's class initialiser.
         private static string DriverDescription = ""; // The value is set by the driver's class initialiser.
 
@@ -1074,8 +1076,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("CanSync", "Get - " + false.ToString());
-                return false;
+                LogMessage(
+                    "CanSync",
+                    "Get - " + equatorialSyncEnabled.ToString());
+
+                return equatorialSyncEnabled;
             }
         }
 
