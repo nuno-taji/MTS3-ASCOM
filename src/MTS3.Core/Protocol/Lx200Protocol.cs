@@ -129,6 +129,12 @@ public sealed class Lx200Protocol
             "目標赤緯設定");
     }
 
+    public string SyncCoordinatesRaw()
+    {
+        return _transport.SendAndReadTerminated(
+            Lx200Commands.SyncCoordinates);
+    }
+
     public SlewStartResult StartSlew()
     {
         string response =

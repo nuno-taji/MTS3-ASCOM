@@ -261,6 +261,29 @@ public sealed class Lx200ProtocolTests
             Assert.Single(transport.SentCommands));
     }
 
+    [Fact]
+    public void SyncCoordinatesRaw_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueTerminatedResponse(
+            "Coordinates matched");
+
+        protocol.Connect();
+
+        string result =
+            protocol.SyncCoordinatesRaw();
+
+        Assert.Equal(
+            "Coordinates matched",
+            result);
+
+        Assert.Equal(
+            Lx200Commands.SyncCoordinates,
+            Assert.Single(transport.SentCommands));
+    }
+
     [Theory]
     [InlineData("0", SlewStartResult.Started)]
     [InlineData("1", SlewStartResult.BelowHorizon)]
