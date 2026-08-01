@@ -284,6 +284,38 @@ public sealed class Lx200ProtocolTests
             Assert.Single(transport.SentCommands));
     }
 
+    [Fact]
+    public void SyncToCoordinates_SendsCommandsInExpectedOrder()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        transport.QueueSingleCharacterResponse('1');
+        transport.QueueSingleCharacterResponse('1');
+        transport.QueueTerminatedResponse(
+            "Coordinates matched");
+
+        protocol.Connect();
+
+        string result =
+            protocol.SyncToCoordinates(
+                12.5,
+                -30.5);
+
+        Assert.Equal(
+            "Coordinates matched",
+            result);
+
+        Assert.Equal(
+            new[]
+            {
+                ":Sr12:30:00#",
+                ":Sd-30*30:00#",
+                ":CM#"
+            },
+            transport.SentCommands);
+    }
+
     [Theory]
     [InlineData("0", SlewStartResult.Started)]
     [InlineData("1", SlewStartResult.BelowHorizon)]

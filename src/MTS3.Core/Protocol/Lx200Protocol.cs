@@ -135,6 +135,25 @@ public sealed class Lx200Protocol
             Lx200Commands.SyncCoordinates);
     }
 
+    public string SyncToCoordinates(
+        double rightAscensionHours,
+        double declinationDegrees)
+    {
+        if (!SetTargetRightAscension(rightAscensionHours))
+        {
+            throw new InvalidOperationException(
+                "MTS-3が同期用の赤経を受理しませんでした。");
+        }
+
+        if (!SetTargetDeclination(declinationDegrees))
+        {
+            throw new InvalidOperationException(
+                "MTS-3が同期用の赤緯を受理しませんでした。");
+        }
+
+        return SyncCoordinatesRaw();
+    }
+
     public SlewStartResult StartSlew()
     {
         string response =
