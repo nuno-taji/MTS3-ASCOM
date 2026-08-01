@@ -1988,10 +1988,51 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// <summary>
         /// Matches the scope's equatorial coordinates to the given equatorial coordinates.
         /// </summary>
-        internal static void SyncToCoordinates(double RightAscension, double Declination)
+        internal static void SyncToCoordinates(
+            double RightAscension,
+            double Declination)
         {
-            LogMessage("SyncToCoordinates", "Not implemented");
-            throw new MethodNotImplementedException("SyncToCoordinates");
+            lock (connectionLock)
+            {
+                CheckConnected("SyncToCoordinates");
+
+                if (!CanSync)
+                {
+                    LogMessage(
+                        "SyncToCoordinates",
+                        "Equatorial coordinate sync is currently disabled. " +
+                        "No command was sent to the MTS-3.");
+
+                    throw new MethodNotImplementedException(
+                        "SyncToCoordinates");
+                }
+
+                ValidateEquatorialSlewCoordinates(
+                    RightAscension,
+                    Declination);
+
+                if (slewTrackingState != SlewTrackingState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "A coordinate sync cannot be performed while " +
+                        "a GOTO operation is in progress.");
+                }
+
+                LogMessage(
+                    "SyncToCoordinates",
+                    $"Preparing equatorial coordinate sync. " +
+                    $"RA: {RightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                    $"Dec: {Declination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                string response =
+                    protocol.SyncToCoordinates(
+                        RightAscension,
+                        Declination);
+
+                LogMessage(
+                    "SyncToCoordinates",
+                    $"MTS-3 coordinate sync response: {response}");
+            }
         }
 
         /// <summary>
