@@ -69,6 +69,15 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private const double slewDeclinationResolutionArcseconds =
             60.0;
 
+        // Initial GOTO completion tolerances based on the synchronized
+        // MTS-3 small-GOTO hardware test. Right ascension is measured
+        // in seconds of time, while Declination is measured in arcseconds.
+        private const double slewCompletionRightAscensionToleranceSecondsOfTime =
+            1.0;
+
+        private const double slewCompletionDeclinationToleranceArcseconds =
+            1.0;
+
         private static readonly TimeSpan slewStartTimeout =
             TimeSpan.FromSeconds(10.0);
 
@@ -2708,8 +2717,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             "UpdateSlewTrackingStateFromCoordinates",
                             $"No coordinate change above the configured resolution " +
                             $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds, " +
-                            "and the current coordinates match the stored GOTO target " +
-                            "at the LX200 command resolution. " +
+                            "and the current coordinates are within the configured " +
+                            "GOTO completion tolerances. " +
                             "GOTO state changed from Settling to Idle.");
 
                         ResetSlewTrackingState();
@@ -2809,8 +2818,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         }
 
         /// <summary>
-        /// Determines whether the current telescope coordinates match the
-        /// stored GOTO target at the LX200 command coordinate resolution.
+        /// Determines whether the current telescope coordinates are within
+        /// the configured GOTO completion tolerances of the stored target.
         ///
         /// This method does not communicate with the telescope.
         ///
@@ -2820,11 +2829,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double currentRightAscension,
             double currentDeclination)
         {
-            return SlewTargetMatch.IsMatch(
+            return SlewTargetMatch.IsWithinTolerance(
                 currentRightAscension,
                 currentDeclination,
                 slewTargetRightAscension,
-                slewTargetDeclination);
+                slewTargetDeclination,
+                slewCompletionRightAscensionToleranceSecondsOfTime,
+                slewCompletionDeclinationToleranceArcseconds);
         }
 
         /// <summary>
