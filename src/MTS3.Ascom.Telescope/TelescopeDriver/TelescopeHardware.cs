@@ -2040,8 +2040,51 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static void SyncToTarget()
         {
-            LogMessage("SyncToTarget", "Not implemented");
-            throw new MethodNotImplementedException("SyncToTarget");
+            lock (connectionLock)
+            {
+                CheckConnected("SyncToTarget");
+
+                if (!CanSync)
+                {
+                    LogMessage(
+                        "SyncToTarget",
+                        "Equatorial target sync is currently disabled. " +
+                        "No command was sent to the MTS-3.");
+
+                    throw new MethodNotImplementedException(
+                        "SyncToTarget");
+                }
+
+                if (slewTrackingState != SlewTrackingState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "A target coordinate sync cannot be performed while " +
+                        "a GOTO operation is in progress.");
+                }
+
+                double targetRightAscension =
+                    protocol.GetTargetRightAscensionHours();
+
+                double targetDeclination =
+                    protocol.GetTargetDeclinationDegrees();
+
+                ValidateEquatorialSlewCoordinates(
+                    targetRightAscension,
+                    targetDeclination);
+
+                LogMessage(
+                    "SyncToTarget",
+                    $"Preparing target coordinate sync. " +
+                    $"RA: {targetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                    $"Dec: {targetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                string response =
+                    protocol.SyncCoordinatesRaw();
+
+                LogMessage(
+                    "SyncToTarget",
+                    $"MTS-3 coordinate sync response: {response}");
+            }
         }
 
         /// <summary>
