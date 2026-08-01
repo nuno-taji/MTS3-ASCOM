@@ -77,4 +77,12 @@ public sealed class CoordinateFormatterTests
 
         Assert.Equal(":Sd-30*30:00#", result);
     }
+
+    [Fact]
+    public void SyncCoordinates_HasExpectedCommand()
+    {
+        Assert.Equal(
+            ":CM#",
+            Lx200Commands.SyncCoordinates);
+    }
 }

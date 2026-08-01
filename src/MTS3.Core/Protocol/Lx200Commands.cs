@@ -12,6 +12,8 @@ public static class Lx200Commands
 
     public const string StartSlew = ":MS#";
 
+    public const string SyncCoordinates = ":CM#";
+
     public const string MoveNorth = ":Mn#";
 
     public const string MoveSouth = ":Ms#";
