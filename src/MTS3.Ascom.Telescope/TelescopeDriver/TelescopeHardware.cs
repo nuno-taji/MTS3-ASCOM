@@ -1196,7 +1196,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             get
             {
                 EquatorialCoordinateType equatorialSystem = EquatorialCoordinateType.equTopocentric;
-                LogMessage("DeclinationRate", "Get - " + equatorialSystem.ToString());
+                LogMessage("EquatorialSystem", "Get - " + equatorialSystem.ToString());
                 return equatorialSystem;
             }
         }
