@@ -1137,7 +1137,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         utilities.DegreesToDMS(
                             declination,
                             ":",
-                            ":"));
+                            ":",
+                            ""));
 
                     return declination;
                 }
@@ -2115,7 +2116,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         utilities.DegreesToDMS(
                             targetDeclination,
                             ":",
-                            ":"));
+                            ":",
+                            ""));
 
                     return targetDeclination;
                 }
@@ -2168,7 +2170,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     LogMessage(
                         "TargetDeclination Set",
                         $"Target declination accepted: " +
-                        $"{utilities.DegreesToDMS(value, ":", ":")}");
+                        $"{utilities.DegreesToDMS(value, ":", ":", "")}");
                 }
             }
         }
