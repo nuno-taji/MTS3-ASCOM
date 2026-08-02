@@ -246,4 +246,80 @@ public sealed class SlewTargetMatchTests
 
         Assert.False(result);
     }
+
+    [Fact]
+    public void IsWithinTolerance_RightAscensionExactlyTwoSeconds_ReturnsTrue()
+    {
+        double currentRightAscension =
+            12.0 +
+            2.0 / 3600.0;
+
+        bool result =
+            SlewTargetMatch.IsWithinTolerance(
+                currentRightAscension,
+                30.0,
+                12.0,
+                30.0,
+                2.0,
+                30.0);
+
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void IsWithinTolerance_RightAscensionMoreThanTwoSeconds_ReturnsFalse()
+    {
+        double currentRightAscension =
+            12.0 +
+            2.1 / 3600.0;
+
+        bool result =
+            SlewTargetMatch.IsWithinTolerance(
+                currentRightAscension,
+                30.0,
+                12.0,
+                30.0,
+                2.0,
+                30.0);
+
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void IsWithinTolerance_DeclinationExactlyThirtyArcseconds_ReturnsTrue()
+    {
+        double currentDeclination =
+            30.0 +
+            30.0 / 3600.0;
+
+        bool result =
+            SlewTargetMatch.IsWithinTolerance(
+                12.0,
+                currentDeclination,
+                12.0,
+                30.0,
+                2.0,
+                30.0);
+
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void IsWithinTolerance_DeclinationMoreThanThirtyArcseconds_ReturnsFalse()
+    {
+        double currentDeclination =
+            30.0 +
+            30.1 / 3600.0;
+
+        bool result =
+            SlewTargetMatch.IsWithinTolerance(
+                12.0,
+                currentDeclination,
+                12.0,
+                30.0,
+                2.0,
+                30.0);
+
+        Assert.False(result);
+    }
 }

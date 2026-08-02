@@ -69,14 +69,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private const double slewDeclinationResolutionArcseconds =
             60.0;
 
-        // Initial GOTO completion tolerances based on synchronized
+        // GOTO completion tolerances selected from synchronized
         // MTS-3 hardware tests. Right ascension is measured
         // in seconds of time, while Declination is measured in arcseconds.
         private const double slewCompletionRightAscensionToleranceSecondsOfTime =
-            1.0;
+            2.0;
 
         private const double slewCompletionDeclinationToleranceArcseconds =
-            2.0;
+            30.0;
 
         private static readonly TimeSpan slewStartTimeout =
             TimeSpan.FromSeconds(10.0);
