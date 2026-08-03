@@ -6,6 +6,7 @@ internal sealed class FakeSerialPortAdapter : ISerialPortAdapter
 {
     private readonly Queue<Func<string>> _readToResults = new();
     private readonly Queue<Func<int>> _readCharResults = new();
+    private readonly Queue<Exception> _writeExceptions = new();
     private readonly List<string> _writtenTexts = new();
 
     private bool _disposed;
@@ -19,6 +20,8 @@ internal sealed class FakeSerialPortAdapter : ISerialPortAdapter
     public int ReadToCallCount { get; private set; }
 
     public int ReadCharCallCount { get; private set; }
+
+    public int WriteCallCount { get; private set; }
 
     public int DiscardInBufferCallCount { get; private set; }
 
@@ -42,6 +45,11 @@ internal sealed class FakeSerialPortAdapter : ISerialPortAdapter
         _readCharResults.Enqueue(() => throw exception);
     }
 
+    public void QueueWriteException(Exception exception)
+    {
+        _writeExceptions.Enqueue(exception);
+    }
+
     public void Open()
     {
         ThrowIfDisposed();
@@ -62,6 +70,13 @@ internal sealed class FakeSerialPortAdapter : ISerialPortAdapter
     {
         ThrowIfDisposed();
         ThrowIfNotOpen();
+
+        WriteCallCount++;
+
+        if (_writeExceptions.Count > 0)
+        {
+            throw _writeExceptions.Dequeue();
+        }
 
         _writtenTexts.Add(text);
     }

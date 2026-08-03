@@ -60,6 +60,7 @@ public sealed class SerialTransport : IMountTransport
             }
 
             _serialPort.Open();
+            _serialPort.DiscardInBuffer();
             _responseStreamSynchronized = true;
         }
     }
@@ -89,7 +90,20 @@ public sealed class SerialTransport : IMountTransport
                 command);
 
 
-            _serialPort.Write(command);
+            try
+            {
+                _serialPort.Write(command);
+            }
+            catch (TimeoutException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "TX timeout. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
+            }
 
             TraceMessage($"TX: {command}");
         }
@@ -107,7 +121,20 @@ public sealed class SerialTransport : IMountTransport
             ThrowIfNotConnected();
             ThrowIfResponseStreamNotSynchronized();
 
-            _serialPort.Write(command);
+            try
+            {
+                _serialPort.Write(command);
+            }
+            catch (TimeoutException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "TX timeout. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
+            }
 
             TraceMessage($"TX: {command}");
 
@@ -160,6 +187,16 @@ public sealed class SerialTransport : IMountTransport
                     }
                 }
             }
+            catch (System.IO.IOException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "RX failed with an I/O error. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
+            }
             finally
             {
                 _serialPort.ReadTimeout =
@@ -178,7 +215,20 @@ public sealed class SerialTransport : IMountTransport
             ThrowIfNotConnected();
             ThrowIfResponseStreamNotSynchronized();
 
-            _serialPort.Write(command);
+            try
+            {
+                _serialPort.Write(command);
+            }
+            catch (TimeoutException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "TX timeout. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
+            }
 
             TraceMessage($"TX: {command}");
 
@@ -235,6 +285,16 @@ public sealed class SerialTransport : IMountTransport
                     }
                 }
             }
+            catch (System.IO.IOException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "RX failed with an I/O error. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
+            }
             finally
             {
                 _serialPort.ReadTimeout =
@@ -255,7 +315,20 @@ public sealed class SerialTransport : IMountTransport
             ThrowIfNotConnected();
             ThrowIfResponseStreamNotSynchronized();
 
-            _serialPort.Write(command);
+            try
+            {
+                _serialPort.Write(command);
+            }
+            catch (TimeoutException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "TX timeout. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
+            }
 
             TraceMessage($"TX: {command}");
 
@@ -365,10 +438,18 @@ public sealed class SerialTransport : IMountTransport
                     }
                     catch (TimeoutException)
                     {
-                        // The MTS-3 may validly return only the first
-                        // character for some GOTO start results.
-                        // Clear any bytes already present before the
-                        // next command begins.
+                        // The first character is a valid GOTO result,
+                        // but an unfinished remainder may still arrive
+                        // and contaminate the next command response.
+                        _responseStreamSynchronized = false;
+
+                        TraceMessage(
+                            "RX remainder recovery timeout. " +
+                            "The response stream is now unsynchronized.");
+
+                        // Clear any bytes that have already arrived.
+                        // Commands other than stop-motion commands will
+                        // remain blocked until reconnection.
                         _serialPort.DiscardInBuffer();
 
                         string response =
@@ -382,6 +463,16 @@ public sealed class SerialTransport : IMountTransport
                         return response;
                     }
                 }
+            }
+            catch (System.IO.IOException)
+            {
+                _responseStreamSynchronized = false;
+
+                TraceMessage(
+                    "RX failed with an I/O error. " +
+                    "The response stream is now unsynchronized.");
+
+                throw;
             }
             finally
             {
