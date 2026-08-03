@@ -1,15 +1,18 @@
-﻿using System.IO.Ports;
+using System.IO.Ports;
 using System.Text;
 
 namespace MTS3.Core.Communication;
 
 public sealed class SerialTransport : IMountTransport
 {
-    private readonly SerialPort _serialPort;
+    private const int LateResponseRecoveryTimeoutMilliseconds =
+        1000;
+    private readonly ISerialPortAdapter _serialPort;
     private readonly Action<string>? _traceMessage;
     private readonly object _syncRoot = new();
 
     private bool _disposed;
+    private bool _responseStreamSynchronized = true;
 
     public SerialTransport(SerialTransportOptions options)
     {
@@ -18,29 +21,20 @@ public sealed class SerialTransport : IMountTransport
             throw new ArgumentNullException(nameof(options));
         }
 
-        if (string.IsNullOrWhiteSpace(options.PortName))
-        {
-            throw new ArgumentException(
-                "COMポート名を指定してください。",
-                nameof(options));
-        }
-
         _traceMessage = options.TraceMessage;
+        _serialPort =
+            new SystemSerialPortAdapter(options);
+    }
 
-        _serialPort = new SerialPort
-        {
-            PortName = options.PortName,
-            BaudRate = options.BaudRate,
-            DataBits = options.DataBits,
-            Parity = options.Parity,
-            StopBits = options.StopBits,
-            Handshake = options.Handshake,
-            ReadTimeout =
-                checked((int)options.ReadTimeout.TotalMilliseconds),
-            WriteTimeout =
-                checked((int)options.WriteTimeout.TotalMilliseconds),
-            Encoding = Encoding.ASCII
-        };
+    public SerialTransport(
+        ISerialPortAdapter serialPort,
+        Action<string>? traceMessage = null)
+    {
+        _serialPort =
+            serialPort ??
+            throw new ArgumentNullException(nameof(serialPort));
+
+        _traceMessage = traceMessage;
     }
 
     public bool IsConnected
@@ -66,6 +60,7 @@ public sealed class SerialTransport : IMountTransport
             }
 
             _serialPort.Open();
+            _responseStreamSynchronized = true;
         }
     }
 
@@ -90,6 +85,9 @@ public sealed class SerialTransport : IMountTransport
         {
             ThrowIfDisposed();
             ThrowIfNotConnected();
+            ThrowIfUnsafeCommandWhenResponseStreamNotSynchronized(
+                command);
+
 
             _serialPort.Write(command);
 
@@ -107,18 +105,66 @@ public sealed class SerialTransport : IMountTransport
         {
             ThrowIfDisposed();
             ThrowIfNotConnected();
+            ThrowIfResponseStreamNotSynchronized();
 
             _serialPort.Write(command);
 
             TraceMessage($"TX: {command}");
 
-            string response =
-                _serialPort.ReadTo(
-                    terminator.ToString());
+            int originalReadTimeout =
+                _serialPort.ReadTimeout;
 
-            TraceMessage($"RX: {response}");
+            try
+            {
+                try
+                {
+                    string response =
+                        _serialPort.ReadTo(
+                            terminator.ToString());
 
-            return response;
+                    TraceMessage($"RX: {response}");
+
+                    return response;
+                }
+                catch (TimeoutException)
+                {
+                    // Do not resend the command. MTS-3 may still be
+                    // preparing the original response after a GOTO starts.
+                    TraceMessage(
+                        $"RX timeout after {originalReadTimeout} ms. " +
+                        "Waiting for the delayed response.");
+
+                    _serialPort.ReadTimeout =
+                        LateResponseRecoveryTimeoutMilliseconds;
+
+                    try
+                    {
+                        string lateResponse =
+                            _serialPort.ReadTo(
+                                terminator.ToString());
+
+                        TraceMessage(
+                            $"RX (late): {lateResponse}");
+
+                        return lateResponse;
+                    }
+                    catch (TimeoutException)
+                    {
+                        _responseStreamSynchronized = false;
+
+                        TraceMessage(
+                            "RX recovery timeout. " +
+                            "The response stream is now unsynchronized.");
+
+                        throw;
+                    }
+                }
+            }
+            finally
+            {
+                _serialPort.ReadTimeout =
+                    originalReadTimeout;
+            }
         }
     }
 
@@ -130,26 +176,76 @@ public sealed class SerialTransport : IMountTransport
         {
             ThrowIfDisposed();
             ThrowIfNotConnected();
+            ThrowIfResponseStreamNotSynchronized();
 
             _serialPort.Write(command);
 
             TraceMessage($"TX: {command}");
 
-            int receivedValue = _serialPort.ReadChar();
+            int originalReadTimeout =
+                _serialPort.ReadTimeout;
 
-            char response =
-                checked((char)receivedValue);
+            try
+            {
+                try
+                {
+                    int receivedValue =
+                        _serialPort.ReadChar();
 
-            TraceMessage($"RX: {response}");
+                    char response =
+                        checked((char)receivedValue);
 
-            return response;
+                    TraceMessage($"RX: {response}");
+
+                    return response;
+                }
+                catch (TimeoutException)
+                {
+                    // Do not resend the command. The original
+                    // one-character response may still arrive late.
+                    TraceMessage(
+                        $"RX timeout after {originalReadTimeout} ms. " +
+                        "Waiting for the delayed response.");
+
+                    _serialPort.ReadTimeout =
+                        LateResponseRecoveryTimeoutMilliseconds;
+
+                    try
+                    {
+                        int lateReceivedValue =
+                            _serialPort.ReadChar();
+
+                        char lateResponse =
+                            checked((char)lateReceivedValue);
+
+                        TraceMessage(
+                            $"RX (late): {lateResponse}");
+
+                        return lateResponse;
+                    }
+                    catch (TimeoutException)
+                    {
+                        _responseStreamSynchronized = false;
+
+                        TraceMessage(
+                            "RX recovery timeout. " +
+                            "The response stream is now unsynchronized.");
+
+                        throw;
+                    }
+                }
+            }
+            finally
+            {
+                _serialPort.ReadTimeout =
+                    originalReadTimeout;
+            }
         }
     }
-
     public string SendAndReadSingleCharacterOrTerminated(
-    string command,
-    char singleCharacterResponse,
-    char terminator = '#')
+        string command,
+        char singleCharacterResponse,
+        char terminator = '#')
     {
         ValidateCommand(command);
 
@@ -157,56 +253,143 @@ public sealed class SerialTransport : IMountTransport
         {
             ThrowIfDisposed();
             ThrowIfNotConnected();
+            ThrowIfResponseStreamNotSynchronized();
 
             _serialPort.Write(command);
 
             TraceMessage($"TX: {command}");
 
-            int receivedValue = _serialPort.ReadChar();
-
-            char firstCharacter =
-                checked((char)receivedValue);
-
-            if (firstCharacter == singleCharacterResponse)
-            {
-                string response =
-                    firstCharacter.ToString();
-
-                TraceMessage($"RX: {response}");
-
-                return response;
-            }
+            int originalReadTimeout =
+                _serialPort.ReadTimeout;
 
             try
             {
-                string remainingResponse =
-                    _serialPort.ReadTo(
-                        terminator.ToString());
+                int receivedValue;
+                bool firstCharacterWasLate = false;
 
-                string response =
-                    $"{firstCharacter}{remainingResponse}";
+                try
+                {
+                    receivedValue =
+                        _serialPort.ReadChar();
+                }
+                catch (TimeoutException)
+                {
+                    // Do not resend the command. The original first
+                    // character may still arrive after the normal timeout.
+                    TraceMessage(
+                        $"RX timeout after {originalReadTimeout} ms. " +
+                        "Waiting for the delayed response.");
 
-                TraceMessage($"RX: {response}");
+                    _serialPort.ReadTimeout =
+                        LateResponseRecoveryTimeoutMilliseconds;
 
-                return response;
+                    try
+                    {
+                        receivedValue =
+                            _serialPort.ReadChar();
+
+                        firstCharacterWasLate = true;
+
+                        // Use the normal timeout again if the response
+                        // continues beyond the first character.
+                        _serialPort.ReadTimeout =
+                            originalReadTimeout;
+                    }
+                    catch (TimeoutException)
+                    {
+                        _responseStreamSynchronized = false;
+
+                        TraceMessage(
+                            "RX recovery timeout. " +
+                            "The response stream is now unsynchronized.");
+
+                        throw;
+                    }
+                }
+
+                char firstCharacter =
+                    checked((char)receivedValue);
+
+                if (firstCharacter == singleCharacterResponse)
+                {
+                    string response =
+                        firstCharacter.ToString();
+
+                    TraceMessage(
+                        firstCharacterWasLate
+                            ? $"RX (late): {response}"
+                            : $"RX: {response}");
+
+                    return response;
+                }
+
+                try
+                {
+                    string remainingResponse =
+                        _serialPort.ReadTo(
+                            terminator.ToString());
+
+                    string response =
+                        $"{firstCharacter}{remainingResponse}";
+
+                    TraceMessage(
+                        firstCharacterWasLate
+                            ? $"RX (late): {response}"
+                            : $"RX: {response}");
+
+                    return response;
+                }
+                catch (TimeoutException)
+                {
+                    TraceMessage(
+                        $"RX remainder timeout after " +
+                        $"{originalReadTimeout} ms. " +
+                        "Waiting for the delayed remainder.");
+
+                    _serialPort.ReadTimeout =
+                        LateResponseRecoveryTimeoutMilliseconds;
+
+                    try
+                    {
+                        string lateRemainingResponse =
+                            _serialPort.ReadTo(
+                                terminator.ToString());
+
+                        string response =
+                            $"{firstCharacter}{lateRemainingResponse}";
+
+                        TraceMessage(
+                            $"RX (late remainder): {response}");
+
+                        return response;
+                    }
+                    catch (TimeoutException)
+                    {
+                        // The MTS-3 may validly return only the first
+                        // character for some GOTO start results.
+                        // Clear any bytes already present before the
+                        // next command begins.
+                        _serialPort.DiscardInBuffer();
+
+                        string response =
+                            firstCharacter.ToString();
+
+                        TraceMessage(
+                            firstCharacterWasLate
+                                ? $"RX (late): {response}"
+                                : $"RX: {response}");
+
+                        return response;
+                    }
+                }
             }
-            catch (TimeoutException)
+            finally
             {
-                // MTS-3が先頭1文字だけを返した場合にも対応する。
-                // 遅れて到着した不完全な応答を、次のコマンドへ
-                // 持ち越さないよう受信バッファーを空にする。
-                _serialPort.DiscardInBuffer();
-
-                string response =
-                    firstCharacter.ToString();
-
-                TraceMessage($"RX: {response}");
-
-                return response;
+                _serialPort.ReadTimeout =
+                    originalReadTimeout;
             }
         }
     }
-
     public void Dispose()
     {
         lock (_syncRoot)
@@ -252,6 +435,39 @@ public sealed class SerialTransport : IMountTransport
         }
     }
 
+    private void ThrowIfUnsafeCommandWhenResponseStreamNotSynchronized(
+        string command)
+    {
+        if (_responseStreamSynchronized)
+        {
+            return;
+        }
+
+        bool isStopCommand =
+            command == ":Q#" ||
+            command == ":Qn#" ||
+            command == ":Qs#" ||
+            command == ":Qe#" ||
+            command == ":Qw#";
+
+        if (!isStopCommand)
+        {
+            throw new InvalidOperationException(
+                "The serial response stream is unsynchronized. " +
+                "Only stop-motion commands are allowed until the " +
+                "connection is closed and reopened.");
+        }
+    }
+    private void ThrowIfResponseStreamNotSynchronized()
+    {
+        if (!_responseStreamSynchronized)
+        {
+            throw new InvalidOperationException(
+                "The serial response stream is unsynchronized. " +
+                "Disconnect and reconnect before sending another " +
+                "command that expects a response.");
+        }
+    }
     private void ThrowIfNotConnected()
     {
         if (!_serialPort.IsOpen)
