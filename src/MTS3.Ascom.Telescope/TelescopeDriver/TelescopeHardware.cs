@@ -155,6 +155,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             DateTime.MinValue;
 
         /// <summary>
+        /// Driver-side state used to track one active MoveAxis operation.
+        /// GOTO and MoveAxis are intentionally tracked independently.
+        /// </summary>
+        private static MoveAxisState moveAxisState =
+            MoveAxisState.Idle;
+
+        /// <summary>
         /// Initializes a new instance of the device Hardware class.
         /// </summary>
         static TelescopeHardware()
@@ -411,6 +418,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 transport = null;
                 connectedState = false;
                 ResetSlewTrackingState();
+                ResetMoveAxisState();
                 uniqueIds.Clear();
             }
 
@@ -618,6 +626,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             connectedState = false;
 
                             ResetSlewTrackingState();
+                            ResetMoveAxisState();
                         }
 
                         LogMessage(
@@ -1728,10 +1737,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 rightAscension,
                 declination);
 
-            if (slewTrackingState != SlewTrackingState.Idle)
+            if (slewTrackingState != SlewTrackingState.Idle ||
+                moveAxisState != MoveAxisState.Idle)
             {
                 throw new ASCOM.InvalidOperationException(
-                    "A GOTO operation is already in progress.");
+                    "A GOTO or MoveAxis operation is already in progress.");
             }
 
             LogMessage(
@@ -2021,11 +2031,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     RightAscension,
                     Declination);
 
-                if (slewTrackingState != SlewTrackingState.Idle)
+                if (slewTrackingState != SlewTrackingState.Idle ||
+                    moveAxisState != MoveAxisState.Idle)
                 {
                     throw new ASCOM.InvalidOperationException(
                         "A coordinate sync cannot be performed while " +
-                        "a GOTO operation is in progress.");
+                        "a GOTO or MoveAxis operation is in progress.");
                 }
 
                 LogMessage(
@@ -2065,11 +2076,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         "SyncToTarget");
                 }
 
-                if (slewTrackingState != SlewTrackingState.Idle)
+                if (slewTrackingState != SlewTrackingState.Idle ||
+                    moveAxisState != MoveAxisState.Idle)
                 {
                     throw new ASCOM.InvalidOperationException(
                         "A target coordinate sync cannot be performed while " +
-                        "a GOTO operation is in progress.");
+                        "a GOTO or MoveAxis operation is in progress.");
                 }
 
                 double targetRightAscension =
@@ -2411,10 +2423,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double targetRightAscension,
             double targetDeclination)
         {
-            if (slewTrackingState != SlewTrackingState.Idle)
+            if (slewTrackingState != SlewTrackingState.Idle ||
+                moveAxisState != MoveAxisState.Idle)
             {
                 throw new ASCOM.InvalidOperationException(
-                    "A GOTO operation is already in progress.");
+                    "A GOTO or MoveAxis operation is already in progress.");
             }
 
             ResetSlewTrackingState();
@@ -2888,6 +2901,17 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             lastSlewMotionUtc = DateTime.MinValue;
             slewStoppingStartedUtc = DateTime.MinValue;
         }
+
+        /// <summary>
+        /// Clears all driver-side MoveAxis state.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void ResetMoveAxisState()
+        {
+            moveAxisState = MoveAxisState.Idle;
+        }
+
         // Useful methods that can be used as required to help with driver development
 
         /// <summary>
