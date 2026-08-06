@@ -161,6 +161,17 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static MoveAxisState moveAxisState =
             MoveAxisState.Idle;
 
+        private static bool hasPreviousMoveAxisCoordinates;
+
+        private static double previousMoveAxisRightAscension;
+        private static double previousMoveAxisDeclination;
+
+        private static DateTime lastMoveAxisMotionUtc =
+            DateTime.MinValue;
+
+        private static DateTime moveAxisStoppingStartedUtc =
+            DateTime.MinValue;
+
         /// <summary>
         /// Initializes a new instance of the device Hardware class.
         /// </summary>
@@ -471,6 +482,15 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             return SlewStopTimeout.HasTimedOut(
                 slewStoppingStartedUtc,
+                nowUtc,
+                slewStoppingTimeout);
+        }
+
+        private static bool HasMoveAxisStoppingTimedOut(
+            DateTime nowUtc)
+        {
+            return SlewStopTimeout.HasTimedOut(
+                moveAxisStoppingStartedUtc,
                 nowUtc,
                 slewStoppingTimeout);
         }
@@ -1967,11 +1987,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 {
                     CheckConnected("Slewing Get");
 
-                    if (slewTrackingState == SlewTrackingState.Idle)
+                    if (slewTrackingState == SlewTrackingState.Idle &&
+                        moveAxisState == MoveAxisState.Idle)
                     {
                         LogMessage(
                             "Slewing Get",
-                            "State: Idle, Slewing: False");
+                            "GOTO state: Idle, MoveAxis state: Idle, Slewing: False");
 
                         return false;
                     }
@@ -1982,15 +2003,31 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     double currentDeclination =
                         protocol.GetDeclinationDegrees();
 
-                    bool slewing =
+                    DateTime nowUtc =
+                        DateTime.UtcNow;
+
+                    bool gotoSlewing =
+                        slewTrackingState != SlewTrackingState.Idle &&
                         UpdateSlewTrackingStateFromCoordinates(
                             currentRightAscension,
                             currentDeclination,
-                            DateTime.UtcNow);
+                            nowUtc);
+
+                    bool moveAxisSlewing =
+                        moveAxisState != MoveAxisState.Idle &&
+                        UpdateMoveAxisStateFromCoordinates(
+                            currentRightAscension,
+                            currentDeclination,
+                            nowUtc);
+
+                    bool slewing =
+                        gotoSlewing ||
+                        moveAxisSlewing;
 
                     LogMessage(
                         "Slewing Get",
-                        $"State: {slewTrackingState}, " +
+                        $"GOTO state: {slewTrackingState}, " +
+                        $"MoveAxis state: {moveAxisState}, " +
                         $"Slewing: {slewing}, " +
                         $"RA: {currentRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
                         $"Dec: {currentDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
@@ -2883,6 +2920,185 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 declinationResolutionArcseconds);
         }
 
+        /// <summary>
+        /// Updates the driver-side MoveAxis monitoring state from the
+        /// latest telescope coordinates.
+        ///
+        /// Active MoveAxis states remain active until a stop request changes
+        /// the state to PrimaryStopping or SecondaryStopping. A stopping state
+        /// returns to Idle only after coordinate movement has ceased for the
+        /// configured settle time.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool UpdateMoveAxisStateFromCoordinates(
+            double currentRightAscension,
+            double currentDeclination,
+            DateTime nowUtc)
+        {
+            if (moveAxisState == MoveAxisState.Idle)
+            {
+                return false;
+            }
+
+            bool stopping =
+                moveAxisState == MoveAxisState.PrimaryStopping ||
+                moveAxisState == MoveAxisState.SecondaryStopping;
+
+            if (!hasPreviousMoveAxisCoordinates)
+            {
+                StoreMoveAxisCoordinates(
+                    currentRightAscension,
+                    currentDeclination);
+
+                lastMoveAxisMotionUtc =
+                    nowUtc;
+
+                if (stopping &&
+                    moveAxisStoppingStartedUtc == DateTime.MinValue)
+                {
+                    moveAxisStoppingStartedUtc =
+                        nowUtc;
+                }
+
+                LogMessage(
+                    "UpdateMoveAxisStateFromCoordinates",
+                    "No previous MoveAxis coordinates were available. " +
+                    "The current coordinates were stored as the comparison baseline.");
+
+                return true;
+            }
+
+            bool positionChanged =
+                HasMoveAxisPositionChanged(
+                    currentRightAscension,
+                    currentDeclination);
+
+            if (!stopping)
+            {
+                if (positionChanged)
+                {
+                    lastMoveAxisMotionUtc =
+                        nowUtc;
+
+                    StoreMoveAxisCoordinates(
+                        currentRightAscension,
+                        currentDeclination);
+                }
+
+                return true;
+            }
+
+            if (moveAxisStoppingStartedUtc == DateTime.MinValue)
+            {
+                moveAxisStoppingStartedUtc =
+                    nowUtc;
+            }
+
+            if (positionChanged)
+            {
+                lastMoveAxisMotionUtc =
+                    nowUtc;
+
+                StoreMoveAxisCoordinates(
+                    currentRightAscension,
+                    currentDeclination);
+
+                if (HasMoveAxisStoppingTimedOut(nowUtc))
+                {
+                    LogMessage(
+                        "UpdateMoveAxisStateFromCoordinates",
+                        "Coordinate movement is still detected after the " +
+                        "MoveAxis stop timeout. MoveAxis state remains Stopping.");
+
+                    throw new ASCOM.InvalidOperationException(
+                        "The telescope is still moving after the MoveAxis " +
+                        "stop timeout. The driver will keep the MoveAxis " +
+                        "state as Stopping.");
+                }
+
+                LogMessage(
+                    "UpdateMoveAxisStateFromCoordinates",
+                    "Coordinate movement is still detected after the " +
+                    "MoveAxis stop command. MoveAxis state remains Stopping.");
+
+                return true;
+            }
+
+            if (lastMoveAxisMotionUtc == DateTime.MinValue)
+            {
+                lastMoveAxisMotionUtc =
+                    nowUtc;
+            }
+
+            TimeSpan timeSinceLastMotion =
+                nowUtc - lastMoveAxisMotionUtc;
+
+            if (global::MTS3.Core.Safety.SlewSettleTime.HasElapsed(
+                    lastMoveAxisMotionUtc,
+                    nowUtc,
+                    slewSettleTime))
+            {
+                LogMessage(
+                    "UpdateMoveAxisStateFromCoordinates",
+                    $"No coordinate change above the configured resolution " +
+                    $"was detected for {timeSinceLastMotion.TotalSeconds:F1} seconds " +
+                    "after the MoveAxis stop command. " +
+                    "MoveAxis state changed from Stopping to Idle.");
+
+                ResetMoveAxisState();
+
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Stores the current telescope coordinates for the next MoveAxis
+        /// movement comparison.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void StoreMoveAxisCoordinates(
+            double currentRightAscension,
+            double currentDeclination)
+        {
+            previousMoveAxisRightAscension =
+                currentRightAscension;
+
+            previousMoveAxisDeclination =
+                currentDeclination;
+
+            hasPreviousMoveAxisCoordinates =
+                true;
+        }
+
+        /// <summary>
+        /// Determines whether the telescope coordinates have changed by at
+        /// least the configured coordinate-response resolution while MoveAxis
+        /// is active.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool HasMoveAxisPositionChanged(
+            double currentRightAscension,
+            double currentDeclination)
+        {
+            if (!hasPreviousMoveAxisCoordinates)
+            {
+                return false;
+            }
+
+            return SlewPositionChange.HasChanged(
+                currentRightAscension,
+                currentDeclination,
+                previousMoveAxisRightAscension,
+                previousMoveAxisDeclination,
+                slewRightAscensionResolutionArcseconds,
+                slewDeclinationResolutionArcseconds);
+        }
+
         #region Private properties and methods
         /// <summary>
         /// Clears all driver-side GOTO monitoring state.
@@ -2914,6 +3130,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static void ResetMoveAxisState()
         {
             moveAxisState = MoveAxisState.Idle;
+
+            hasPreviousMoveAxisCoordinates = false;
+
+            previousMoveAxisRightAscension = 0.0;
+            previousMoveAxisDeclination = 0.0;
+
+            lastMoveAxisMotionUtc = DateTime.MinValue;
+            moveAxisStoppingStartedUtc = DateTime.MinValue;
         }
 
         // Useful methods that can be used as required to help with driver development
