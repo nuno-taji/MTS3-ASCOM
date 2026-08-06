@@ -1404,7 +1404,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal static PierSide DestinationSideOfPier(double RightAscension, double Declination)
         {
             LogMessage("DestinationSideOfPier Get", "Not implemented");
-            throw new PropertyNotImplementedException("DestinationSideOfPier", false);
+            throw new MethodNotImplementedException("DestinationSideOfPier");
         }
 
         /// <summary>
