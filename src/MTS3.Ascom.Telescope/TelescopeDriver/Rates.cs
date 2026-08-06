@@ -3,6 +3,7 @@ using System.Collections;
 using System.Runtime.InteropServices;
 using System.Threading;
 using ASCOM.DeviceInterface;
+using MTS3.Core.Safety;
 
 namespace ASCOM.MtsMTS3Telescope.Telescope
 {
@@ -94,13 +95,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             switch (axis)
             {
                 case TelescopeAxes.axisPrimary:
-                    // TODO Initialize this array with any Primary axis rates that your driver may provide
-                    // Example: m_Rates = new Rate[] { new Rate(10.5, 30.2), new Rate(54.0, 43.6) }
-                    this.rates = new Rate[0];
+                    this.rates = new[]
+                    {
+                        new Rate(
+                            MoveAxisRatePolicy.SupportedRateDegreesPerSecond,
+                            MoveAxisRatePolicy.SupportedRateDegreesPerSecond)
+                    };
                     break;
                 case TelescopeAxes.axisSecondary:
-                    // TODO Initialize this array with any Secondary axis rates that your driver may provide
-                    this.rates = new Rate[0];
+                    this.rates = new[]
+                    {
+                        new Rate(
+                            MoveAxisRatePolicy.SupportedRateDegreesPerSecond,
+                            MoveAxisRatePolicy.SupportedRateDegreesPerSecond)
+                    };
                     break;
                 case TelescopeAxes.axisTertiary:
                     // TODO Initialize this array with any Tertiary axis rates that your driver may provide
