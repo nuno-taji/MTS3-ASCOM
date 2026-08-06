@@ -225,7 +225,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 try
                 {
-                    CheckConnected($"SupportedActions");
                     ArrayList actions = TelescopeHardware.SupportedActions;
                     LogMessage("SupportedActions", $"Returning {actions.Count} actions.");
                     return actions;
