@@ -168,6 +168,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static double previousMoveAxisRightAscension;
         private static double previousMoveAxisDeclination;
 
+        private static DateTime moveAxisStartedUtc =
+            DateTime.MinValue;
+
+        private static bool hasMoveAxisMotionStarted;
+
         private static DateTime lastMoveAxisMotionUtc =
             DateTime.MinValue;
 
@@ -494,6 +499,15 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 slewStoppingStartedUtc,
                 nowUtc,
                 slewStoppingTimeout);
+        }
+
+        private static bool HasMoveAxisStartTimedOut(
+            DateTime nowUtc)
+        {
+            return SlewStartTimeout.HasTimedOut(
+                moveAxisStartedUtc,
+                nowUtc,
+                slewStartTimeout);
         }
 
         private static bool HasMoveAxisStoppingTimedOut(
@@ -3143,6 +3157,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     currentRightAscension,
                     currentDeclination);
 
+                if (moveAxisStartedUtc == DateTime.MinValue)
+                {
+                    moveAxisStartedUtc =
+                        nowUtc;
+                }
+
                 lastMoveAxisMotionUtc =
                     nowUtc;
 
@@ -3170,12 +3190,59 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 if (positionChanged)
                 {
+                    hasMoveAxisMotionStarted =
+                        true;
+
                     lastMoveAxisMotionUtc =
                         nowUtc;
 
                     StoreMoveAxisCoordinates(
                         currentRightAscension,
                         currentDeclination);
+
+                    return true;
+                }
+
+                if (!hasMoveAxisMotionStarted)
+                {
+                    if (moveAxisStartedUtc == DateTime.MinValue)
+                    {
+                        moveAxisStartedUtc =
+                            nowUtc;
+                    }
+
+                    TimeSpan timeSinceMoveAxisStarted =
+                        nowUtc - moveAxisStartedUtc;
+
+                    if (HasMoveAxisStartTimedOut(nowUtc))
+                    {
+                        LogMessage(
+                            "UpdateMoveAxisStateFromCoordinates",
+                            $"MoveAxis start commands were sent, but no coordinate " +
+                            $"change above the configured resolution was detected " +
+                            $"within {timeSinceMoveAxisStarted.TotalSeconds:F1} seconds. " +
+                            "Sending the stop-all-motion command as a safety action.");
+
+                        try
+                        {
+                            protocol.StopAllMotion();
+
+                            LogMessage(
+                                "UpdateMoveAxisStateFromCoordinates",
+                                "Stop-all-motion command sent after the " +
+                                "MoveAxis start timeout.");
+                        }
+                        finally
+                        {
+                            ChangeMoveAxisStateToStopping(
+                                nowUtc);
+                        }
+
+                        throw new ASCOM.InvalidOperationException(
+                            "The MoveAxis commands were sent to the MTS-3, " +
+                            "but coordinate movement was not detected within " +
+                            "the allowed time. A stop-all-motion command was sent.");
+                    }
                 }
 
                 return true;
@@ -3329,6 +3396,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
             previousMoveAxisRightAscension = 0.0;
             previousMoveAxisDeclination = 0.0;
+
+            moveAxisStartedUtc = DateTime.MinValue;
+            hasMoveAxisMotionStarted = false;
 
             lastMoveAxisMotionUtc = DateTime.MinValue;
             moveAxisStoppingStartedUtc = DateTime.MinValue;
