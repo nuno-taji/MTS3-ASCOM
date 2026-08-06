@@ -161,6 +161,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static MoveAxisState moveAxisState =
             MoveAxisState.Idle;
 
+        private static Guid? moveAxisOwnerUniqueId;
+
         private static bool hasPreviousMoveAxisCoordinates;
 
         private static double previousMoveAxisRightAscension;
@@ -390,7 +392,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         try
                         {
-                            if (ShouldStopSlewBeforeFinalDisconnect())
+                            if (ShouldStopMotionBeforeFinalDisconnect())
                             {
                                 protocol.StopAllMotion();
                             }
@@ -464,18 +466,26 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         /// <summary>
         /// Determines whether the final ASCOM client disconnect should send
-        /// a stop-all-motion command for an active driver-managed GOTO.
+        /// a stop-all-motion command for an active driver-managed GOTO or
+        /// MoveAxis operation.
+        ///
+        /// A Stopping state is excluded because its stop command has already
+        /// been sent.
         ///
         /// This method does not communicate with the telescope.
         ///
         /// connectionLock must already be held by the caller.
         /// </summary>
-        private static bool ShouldStopSlewBeforeFinalDisconnect()
+        private static bool ShouldStopMotionBeforeFinalDisconnect()
         {
             return
                 slewTrackingState == SlewTrackingState.Starting ||
                 slewTrackingState == SlewTrackingState.Moving ||
-                slewTrackingState == SlewTrackingState.Settling;
+                slewTrackingState == SlewTrackingState.Settling ||
+                moveAxisState == MoveAxisState.PrimaryPositive ||
+                moveAxisState == MoveAxisState.PrimaryNegative ||
+                moveAxisState == MoveAxisState.SecondaryPositive ||
+                moveAxisState == MoveAxisState.SecondaryNegative;
         }
 
         private static bool HasSlewStoppingTimedOut(DateTime nowUtc)
@@ -500,6 +510,74 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             return
                 moveAxisState == MoveAxisState.PrimaryStopping ||
                 moveAxisState == MoveAxisState.SecondaryStopping;
+        }
+
+        private static bool IsMoveAxisActiveState()
+        {
+            return
+                moveAxisState == MoveAxisState.PrimaryPositive ||
+                moveAxisState == MoveAxisState.PrimaryNegative ||
+                moveAxisState == MoveAxisState.SecondaryPositive ||
+                moveAxisState == MoveAxisState.SecondaryNegative;
+        }
+
+        private static bool IsMoveAxisOwnedBy(
+            Guid uniqueId)
+        {
+            return
+                moveAxisOwnerUniqueId.HasValue &&
+                moveAxisOwnerUniqueId.Value == uniqueId;
+        }
+
+        /// <summary>
+        /// Stops an active MoveAxis operation when its owning driver instance
+        /// disconnects while other ASCOM clients remain connected.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void StopMoveAxisForDisconnectingOwner(
+            Guid uniqueId)
+        {
+            if (!IsMoveAxisOwnedBy(uniqueId))
+            {
+                return;
+            }
+
+            if (IsMoveAxisActiveState())
+            {
+                CheckConnected(
+                    "StopMoveAxisForDisconnectingOwner");
+
+                LogMessage(
+                    "SetConnected",
+                    $"MoveAxis owner {uniqueId} is disconnecting while " +
+                    "other ASCOM clients remain connected. " +
+                    "Sending stop-all-motion command to MTS-3.");
+
+                protocol.StopAllMotion();
+
+                DateTime nowUtc =
+                    DateTime.UtcNow;
+
+                ChangeMoveAxisStateToStopping(
+                    nowUtc);
+
+                LogMessage(
+                    "SetConnected",
+                    "Stop-all-motion command sent successfully. " +
+                    $"MoveAxis state changed to {moveAxisState}.");
+            }
+            else
+            {
+                LogMessage(
+                    "SetConnected",
+                    $"MoveAxis owner {uniqueId} is disconnecting, but " +
+                    $"MoveAxis state is already {moveAxisState}. " +
+                    "No additional stop command was sent.");
+            }
+
+            moveAxisOwnerUniqueId =
+                null;
         }
 
         /// <summary>
@@ -658,6 +736,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         return;
                     }
 
+                    if (uniqueIds.Count > 1 &&
+                        IsMoveAxisOwnedBy(uniqueId))
+                    {
+                        StopMoveAxisForDisconnectingOwner(
+                            uniqueId);
+                    }
+
                     uniqueIds.Remove(uniqueId);
 
                     LogMessage(
@@ -674,7 +759,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         {
                             if (protocol != null && protocol.IsConnected)
                             {
-                                if (ShouldStopSlewBeforeFinalDisconnect())
+                                if (ShouldStopMotionBeforeFinalDisconnect())
                                 {
                                     protocol.StopAllMotion();
                                 }
@@ -3237,6 +3322,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static void ResetMoveAxisState()
         {
             moveAxisState = MoveAxisState.Idle;
+
+            moveAxisOwnerUniqueId = null;
 
             hasPreviousMoveAxisCoordinates = false;
 
