@@ -41,6 +41,7 @@ public sealed class CoordinateFormatterTests
     [InlineData(24.0)]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
     public void FormatRightAscension_InvalidValue_ThrowsException(
         double hours)
     {
@@ -53,6 +54,7 @@ public sealed class CoordinateFormatterTests
     [InlineData(90.1)]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
     public void FormatDeclination_InvalidValue_ThrowsException(
         double degrees)
     {
