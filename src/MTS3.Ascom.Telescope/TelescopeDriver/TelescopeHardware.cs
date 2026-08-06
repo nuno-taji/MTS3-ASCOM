@@ -1515,8 +1515,282 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             TelescopeAxes Axis,
             double Rate)
         {
-            LogMessage("MoveAxis", "Not implemented");
-            throw new MethodNotImplementedException("MoveAxis");
+            lock (connectionLock)
+            {
+                CheckConnected("MoveAxis");
+
+                MoveAxisAxis requestedAxis;
+
+                switch (Axis)
+                {
+                    case TelescopeAxes.axisPrimary:
+                        requestedAxis =
+                            MoveAxisAxis.Primary;
+                        break;
+
+                    case TelescopeAxes.axisSecondary:
+                        requestedAxis =
+                            MoveAxisAxis.Secondary;
+                        break;
+
+                    case TelescopeAxes.axisTertiary:
+                    default:
+                        LogMessage(
+                            "MoveAxis",
+                            $"Rejected unsupported axis: {Axis}.");
+
+                        throw new InvalidValueException(
+                            "MoveAxis Axis",
+                            Axis.ToString(),
+                            "axisPrimary or axisSecondary");
+                }
+
+                if (!MoveAxisRatePolicy.IsSupported(Rate))
+                {
+                    string supportedRate =
+                        MoveAxisRatePolicy
+                            .SupportedRateDegreesPerSecond
+                            .ToString(
+                                "R",
+                                CultureInfo.InvariantCulture);
+
+                    string requestedRate =
+                        Rate.ToString(
+                            "R",
+                            CultureInfo.InvariantCulture);
+
+                    LogMessage(
+                        "MoveAxis",
+                        $"Rejected unsupported rate: {requestedRate} degrees/second. " +
+                        $"Supported values are 0, +{supportedRate} and -{supportedRate}.");
+
+                    throw new InvalidValueException(
+                        "MoveAxis Rate",
+                        requestedRate,
+                        $"0, +{supportedRate} or -{supportedRate} degrees/second");
+                }
+
+                if (Rate != 0.0 &&
+                    slewTrackingState != SlewTrackingState.Idle)
+                {
+                    LogMessage(
+                        "MoveAxis",
+                        $"Rejected non-zero request because GOTO state is " +
+                        $"{slewTrackingState}.");
+
+                    throw new ASCOM.InvalidOperationException(
+                        "MoveAxis cannot start while a GOTO operation is in progress.");
+                }
+
+                if (Rate != 0.0 &&
+                    IsMoveAxisActiveState() &&
+                    moveAxisOwnerUniqueId.HasValue &&
+                    moveAxisOwnerUniqueId.Value != uniqueId)
+                {
+                    LogMessage(
+                        "MoveAxis",
+                        $"Rejected non-zero request from client {uniqueId} because " +
+                        $"the active MoveAxis operation is owned by client " +
+                        $"{moveAxisOwnerUniqueId.Value}.");
+
+                    throw new ASCOM.InvalidOperationException(
+                        "Another ASCOM client owns the active MoveAxis operation.");
+                }
+
+                MoveAxisRequestDecision decision =
+                    MoveAxisRequestPolicy.Evaluate(
+                        moveAxisState,
+                        requestedAxis,
+                        Rate);
+
+                LogMessage(
+                    "MoveAxis",
+                    $"Client: {uniqueId}, " +
+                    $"Axis: {Axis}, " +
+                    $"Rate: {Rate.ToString("R", CultureInfo.InvariantCulture)}, " +
+                    $"Current state: {moveAxisState}, " +
+                    $"Decision: {decision}.");
+
+                switch (decision)
+                {
+                    case MoveAxisRequestDecision.NoOperation:
+                        LogMessage(
+                            "MoveAxis",
+                            "The request requires no command or state change.");
+
+                        return;
+
+                    case MoveAxisRequestDecision.Reject:
+                        LogMessage(
+                            "MoveAxis",
+                            "The request would change the active axis or direction " +
+                            "without first stopping.");
+
+                        throw new ASCOM.InvalidOperationException(
+                            "Stop the active MoveAxis operation with rate 0 and " +
+                            "wait until Slewing is False before changing axis " +
+                            "or direction.");
+
+                    case MoveAxisRequestDecision.Stop:
+                    {
+                        DateTime stopRequestedUtc =
+                            DateTime.UtcNow;
+
+                        LogMessage(
+                            "MoveAxis",
+                            $"Sending stop-all-motion command for " +
+                            $"{moveAxisState}.");
+
+                        // Only one MoveAxis axis is permitted and GOTO is blocked
+                        // while MoveAxis is active. Therefore the tested :Q#
+                        // command cannot interrupt another driver-managed motion.
+                        protocol.StopAllMotion();
+
+                        ChangeMoveAxisStateToStopping(
+                            stopRequestedUtc);
+
+                        LogMessage(
+                            "MoveAxis",
+                            "Stop-all-motion command sent successfully. " +
+                            $"MoveAxis state changed to {moveAxisState}.");
+
+                        return;
+                    }
+
+                    case MoveAxisRequestDecision.Start:
+                    {
+                        double initialRightAscension =
+                            protocol.GetRightAscensionHours();
+
+                        double initialDeclination =
+                            protocol.GetDeclinationDegrees();
+
+                        LogMessage(
+                            "MoveAxis",
+                            "Selecting LX200 Find speed.");
+
+                        protocol.SelectFindSpeed();
+
+                        DateTime startedUtc =
+                            DateTime.UtcNow;
+
+                        ResetMoveAxisState();
+
+                        if (requestedAxis == MoveAxisAxis.Primary)
+                        {
+                            moveAxisState =
+                                Rate > 0.0
+                                    ? MoveAxisState.PrimaryPositive
+                                    : MoveAxisState.PrimaryNegative;
+                        }
+                        else
+                        {
+                            moveAxisState =
+                                Rate > 0.0
+                                    ? MoveAxisState.SecondaryPositive
+                                    : MoveAxisState.SecondaryNegative;
+                        }
+
+                        moveAxisOwnerUniqueId =
+                            uniqueId;
+
+                        StoreMoveAxisCoordinates(
+                            initialRightAscension,
+                            initialDeclination);
+
+                        moveAxisStartedUtc =
+                            startedUtc;
+
+                        hasMoveAxisMotionStarted =
+                            false;
+
+                        lastMoveAxisMotionUtc =
+                            startedUtc;
+
+                        moveAxisStoppingStartedUtc =
+                            DateTime.MinValue;
+
+                        LogMessage(
+                            "MoveAxis",
+                            $"Starting {moveAxisState}. " +
+                            $"Initial RA: " +
+                            $"{initialRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                            $"initial Dec: " +
+                            $"{initialDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                        try
+                        {
+                            if (requestedAxis == MoveAxisAxis.Primary)
+                            {
+                                if (Rate > 0.0)
+                                {
+                                    protocol.MoveEast();
+                                }
+                                else
+                                {
+                                    protocol.MoveWest();
+                                }
+                            }
+                            else
+                            {
+                                if (Rate > 0.0)
+                                {
+                                    protocol.MoveNorth();
+                                }
+                                else
+                                {
+                                    protocol.MoveSouth();
+                                }
+                            }
+                        }
+                        catch (Exception startException)
+                        {
+                            DateTime failureUtc =
+                                DateTime.UtcNow;
+
+                            LogMessage(
+                                "MoveAxis",
+                                "The directional MoveAxis command failed or its " +
+                                $"completion is uncertain: {startException}");
+
+                            try
+                            {
+                                protocol.StopAllMotion();
+
+                                LogMessage(
+                                    "MoveAxis",
+                                    "Stop-all-motion command sent after the " +
+                                    "MoveAxis start failure.");
+                            }
+                            catch (Exception stopException)
+                            {
+                                LogMessage(
+                                    "MoveAxis",
+                                    "The safety stop command also failed. " +
+                                    $"Physical motion may be unknown: {stopException}");
+                            }
+                            finally
+                            {
+                                ChangeMoveAxisStateToStopping(
+                                    failureUtc);
+                            }
+
+                            throw;
+                        }
+
+                        LogMessage(
+                            "MoveAxis",
+                            $"MoveAxis start command sent successfully. " +
+                            $"State: {moveAxisState}, owner: {moveAxisOwnerUniqueId}.");
+
+                        return;
+                    }
+
+                    default:
+                        throw new System.InvalidOperationException(
+                            $"Unknown MoveAxis request decision: {decision}.");
+                }
+            }
         }
 
 
