@@ -495,6 +495,54 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 slewStoppingTimeout);
         }
 
+        private static bool IsMoveAxisStoppingState()
+        {
+            return
+                moveAxisState == MoveAxisState.PrimaryStopping ||
+                moveAxisState == MoveAxisState.SecondaryStopping;
+        }
+
+        /// <summary>
+        /// Changes an active MoveAxis state to the matching axis-specific
+        /// stopping state and initializes the stopping-monitor timestamps.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void ChangeMoveAxisStateToStopping(
+            DateTime nowUtc)
+        {
+            switch (moveAxisState)
+            {
+                case MoveAxisState.PrimaryPositive:
+                case MoveAxisState.PrimaryNegative:
+                    moveAxisState =
+                        MoveAxisState.PrimaryStopping;
+                    break;
+
+                case MoveAxisState.SecondaryPositive:
+                case MoveAxisState.SecondaryNegative:
+                    moveAxisState =
+                        MoveAxisState.SecondaryStopping;
+                    break;
+
+                case MoveAxisState.PrimaryStopping:
+                case MoveAxisState.SecondaryStopping:
+                    break;
+
+                case MoveAxisState.Idle:
+                    return;
+
+                default:
+                    throw new System.InvalidOperationException(
+                        $"Unknown MoveAxis state: {moveAxisState}.");
+            }
+
+            moveAxisStoppingStartedUtc =
+                nowUtc;
+
+            lastMoveAxisMotionUtc =
+                nowUtc;
+        }
         /// <summary>
         /// Synchronously connects to or disconnects from the hardware
         /// </summary>
@@ -747,87 +795,146 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         #region ITelescope Implementation
 
         /// <summary>
-        /// Stops a slew in progress.
+        /// Stops a GOTO or MoveAxis operation in progress.
+        /// </summary>
         internal static void AbortSlew()
         {
             lock (connectionLock)
             {
                 CheckConnected("AbortSlew");
 
-                if (slewTrackingState == SlewTrackingState.Stopping)
-                {
-                    DateTime nowUtc =
-                        DateTime.UtcNow;
+                DateTime nowUtc =
+                    DateTime.UtcNow;
 
-                    if (!HasSlewStoppingTimedOut(nowUtc))
+                bool gotoStopping =
+                    slewTrackingState == SlewTrackingState.Stopping;
+
+                bool moveAxisStopping =
+                    IsMoveAxisStoppingState();
+
+                bool everyActiveOperationAlreadyStopping =
+                    (slewTrackingState == SlewTrackingState.Idle ||
+                     gotoStopping) &&
+                    (moveAxisState == MoveAxisState.Idle ||
+                     moveAxisStopping);
+
+                if ((gotoStopping || moveAxisStopping) &&
+                    everyActiveOperationAlreadyStopping)
+                {
+                    bool stoppingTimedOut =
+                        (gotoStopping &&
+                         HasSlewStoppingTimedOut(nowUtc)) ||
+                        (moveAxisStopping &&
+                         HasMoveAxisStoppingTimedOut(nowUtc));
+
+                    if (!stoppingTimedOut)
                     {
                         LogMessage(
                             "AbortSlew",
                             "Stop-all-motion command was already sent. " +
-                            "Waiting for coordinate monitoring to confirm that movement has stopped.");
+                            "Waiting for coordinate monitoring to confirm " +
+                            "that movement has stopped. " +
+                            $"Current GOTO state: {slewTrackingState}, " +
+                            $"MoveAxis state: {moveAxisState}.");
 
                         return;
                     }
 
                     LogMessage(
                         "AbortSlew",
-                        "The stop-all-motion timeout elapsed while the GOTO state was still Stopping. " +
-                        "Resending the stop-all-motion command to MTS-3.");
+                        "A stop-all-motion timeout elapsed while an operation " +
+                        "was still Stopping. Resending the stop-all-motion " +
+                        "command to MTS-3. " +
+                        $"Current GOTO state: {slewTrackingState}, " +
+                        $"MoveAxis state: {moveAxisState}.");
 
                     protocol.StopAllMotion();
 
-                    slewStoppingStartedUtc =
-                        nowUtc;
+                    if (gotoStopping)
+                    {
+                        slewStoppingStartedUtc =
+                            nowUtc;
 
-                    lastSlewMotionUtc =
-                        nowUtc;
+                        lastSlewMotionUtc =
+                            nowUtc;
+                    }
+
+                    if (moveAxisStopping)
+                    {
+                        moveAxisStoppingStartedUtc =
+                            nowUtc;
+
+                        lastMoveAxisMotionUtc =
+                            nowUtc;
+                    }
 
                     LogMessage(
                         "AbortSlew",
                         "Stop-all-motion command resent successfully. " +
-                        "The GOTO state remains Stopping.");
+                        $"GOTO state: {slewTrackingState}, " +
+                        $"MoveAxis state: {moveAxisState}.");
 
                     return;
                 }
 
+                bool gotoActive =
+                    slewTrackingState != SlewTrackingState.Idle;
+
+                bool moveAxisActive =
+                    moveAxisState != MoveAxisState.Idle;
+
                 LogMessage(
                     "AbortSlew",
-                    $"Sending stop-all-motion command to MTS-3. " +
-                    $"Current GOTO state: {slewTrackingState}.");
+                    "Sending stop-all-motion command to MTS-3. " +
+                    $"Current GOTO state: {slewTrackingState}, " +
+                    $"MoveAxis state: {moveAxisState}.");
 
                 protocol.StopAllMotion();
 
-                if (slewTrackingState == SlewTrackingState.Idle)
+                if (!gotoActive &&
+                    !moveAxisActive)
                 {
                     // A stop command is still sent for safety, but there is no
-                    // driver-managed GOTO operation whose completion must be monitored.
+                    // driver-managed operation whose completion must be monitored.
                     ResetSlewTrackingState();
+                    ResetMoveAxisState();
 
                     LogMessage(
                         "AbortSlew",
                         "Stop-all-motion command sent successfully. " +
-                        "No driver-managed GOTO was active, so the state remains Idle.");
+                        "No driver-managed GOTO or MoveAxis operation was active, " +
+                        "so both states remain Idle.");
 
                     return;
                 }
 
                 // Keep Slewing true until coordinate monitoring confirms
                 // that movement has stopped.
-                slewTrackingState =
-                    SlewTrackingState.Stopping;
+                if (gotoActive)
+                {
+                    slewTrackingState =
+                        SlewTrackingState.Stopping;
 
-                slewStoppingStartedUtc = DateTime.UtcNow;
+                    slewStoppingStartedUtc =
+                        nowUtc;
 
-                lastSlewMotionUtc =
-                    DateTime.UtcNow;
+                    lastSlewMotionUtc =
+                        nowUtc;
+                }
+
+                if (moveAxisActive)
+                {
+                    ChangeMoveAxisStateToStopping(
+                        nowUtc);
+                }
 
                 LogMessage(
                     "AbortSlew",
                     "Stop-all-motion command sent successfully. " +
-                    "Driver-side GOTO state changed to Stopping.");
+                    $"GOTO state: {slewTrackingState}, " +
+                    $"MoveAxis state: {moveAxisState}.");
             }
         }
-
         /// <summary>
         /// The alignment mode of the mount (Alt/Az, Polar, German Polar).
         /// </summary>
