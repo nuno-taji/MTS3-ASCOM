@@ -297,7 +297,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         public static string Action(string actionName, string actionParameters)
         {
             LogMessage("Action", $"Action {actionName}, parameters {actionParameters} is not implemented");
-            throw new ActionNotImplementedException("Action " + actionName + " is not implemented by this driver");
+            throw new MethodNotImplementedException("Action");
         }
 
         /// <summary>
