@@ -114,6 +114,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     // TODO Initialize this array with any Tertiary axis rates that your driver may provide
                     this.rates = new Rate[0];
                     break;
+                default:
+                    throw new ASCOM.InvalidValueException(
+                        "AxisRates",
+                        axis.ToString(),
+                        "0 to 2");
             }
         }
 
