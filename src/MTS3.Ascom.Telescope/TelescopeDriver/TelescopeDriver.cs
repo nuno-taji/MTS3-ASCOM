@@ -303,9 +303,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             try
             {
                 CheckConnected($"CommandBool: {command}, Raw: {raw}");
-                LogMessage("CommandBlind", $"Calling method - Command: {command}, Raw: {raw}");
+                LogMessage("CommandBool", $"Calling method - Command: {command}, Raw: {raw}");
                 bool commandBoolResponse = TelescopeHardware.CommandBool(command, raw);
-                LogMessage("CommandBlind", $"Returning: {commandBoolResponse}.");
+                LogMessage("CommandBool", $"Returning: {commandBoolResponse}.");
                 return commandBoolResponse;
             }
             catch (Exception ex)
