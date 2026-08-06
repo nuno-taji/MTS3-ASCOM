@@ -1281,9 +1281,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// <summary>
         /// Move the telescope in one axis at the given rate.
         /// </summary>
+        /// <param name="uniqueId">The unique ID of the driver instance making the request</param>
         /// <param name="Axis">The physical axis about which movement is desired</param>
         /// <param name="Rate">The rate of motion (deg/sec) about the specified axis</param>
-        internal static void MoveAxis(TelescopeAxes Axis, double Rate)
+        internal static void MoveAxis(
+            Guid uniqueId,
+            TelescopeAxes Axis,
+            double Rate)
         {
             LogMessage("MoveAxis", "Not implemented");
             throw new MethodNotImplementedException("MoveAxis");

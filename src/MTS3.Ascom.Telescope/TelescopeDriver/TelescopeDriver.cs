@@ -1513,7 +1513,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 CheckConnected("MoveAxis");
                 LogMessage("MoveAxis", $"Calling method - Axis: {axis}, Rate: {rate}.");
-                TelescopeHardware.MoveAxis(axis, rate);
+                TelescopeHardware.MoveAxis(uniqueId, axis, rate);
                 LogMessage("MoveAxis", $"Completed.");
             }
             catch (Exception ex)
