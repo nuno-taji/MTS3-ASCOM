@@ -217,6 +217,11 @@ public sealed class Lx200Protocol
         _transport.Send(Lx200Commands.MoveWest);
     }
 
+    public void SelectFindSpeed()
+    {
+        _transport.Send(Lx200Commands.SelectFindSpeed);
+    }
+
     public void ToggleCoordinateFormat()
     {
         _transport.Send(

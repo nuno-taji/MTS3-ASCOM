@@ -410,6 +410,21 @@ public sealed class Lx200ProtocolTests
     }
 
     [Fact]
+    public void SelectFindSpeed_SendsExpectedCommand()
+    {
+        using var transport = new FakeMountTransport();
+        var protocol = new Lx200Protocol(transport);
+
+        protocol.Connect();
+
+        protocol.SelectFindSpeed();
+
+        Assert.Equal(
+            Lx200Commands.SelectFindSpeed,
+            Assert.Single(transport.SentCommands));
+    }
+
+    [Fact]
     public void ToggleCoordinateFormat_SendsExpectedCommand()
     {
         using var transport = new FakeMountTransport();
