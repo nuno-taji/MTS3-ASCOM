@@ -1414,13 +1414,28 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                LogMessage("DoesRefraction Get", "Not implemented");
-                throw new PropertyNotImplementedException("DoesRefraction", false);
+                const bool doesRefraction = false;
+                LogMessage(
+                    "DoesRefraction Get",
+                    doesRefraction.ToString());
+                return doesRefraction;
             }
             set
             {
-                LogMessage("DoesRefraction Set", "Not implemented");
-                throw new PropertyNotImplementedException("DoesRefraction", true);
+                if (value)
+                {
+                    LogMessage(
+                        "DoesRefraction Set",
+                        "True is not supported");
+
+                    throw new PropertyNotImplementedException(
+                        "DoesRefraction",
+                        true);
+                }
+
+                LogMessage(
+                    "DoesRefraction Set",
+                    "False accepted; refraction is not applied");
             }
         }
 
