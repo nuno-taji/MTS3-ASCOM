@@ -16,12 +16,22 @@ It is intended for use with modern Windows astronomy applications,
 including 64-bit ASCOM clients, while allowing multiple applications
 to share the same MTS-3 connection.
 
+This project was originally created for personal use because the legacy
+LXP Telescope driver available to the author could not be used with
+64-bit N.I.N.A. in the author's environment. MTS3-ASCOM was developed
+as a modern ASCOM option for continued use of the MTS-3 controller.
+This describes the author's test environment and is not a general
+compatibility claim about the LXP driver.
+
 ## Requirements
 
-- Windows
+- Windows 10 (tested environment)
 - ASCOM Platform 7
 - .NET Framework 4.8
 - MTS-3 controller with a compatible RS-232 connection
+
+Version 1.0.0 has been hardware-tested only on Windows 10.
+Other Windows versions have not been validated.
 
 ## Supported features
 
@@ -177,6 +187,19 @@ Hardware testing has covered, among other things:
 - Eastern/western longitude changes
 - Shared observing-site values between ASCOM clients
 - Persistence and reload of observing-site values
+
+## Development and support
+
+MTS3-ASCOM was developed with extensive assistance from OpenAI's ChatGPT.
+ChatGPT was used for design discussions, source-code drafting and review,
+test planning, log analysis and documentation.
+
+Hardware operation, safety decisions and acceptance testing were performed
+and confirmed by the project author using the actual MTS-3 controller.
+
+The project is provided on an as-is basis. Ongoing maintenance,
+compatibility with future versions of Windows, the ASCOM Platform or
+client applications, and individual user support are not guaranteed.
 
 ## Building from source
 
