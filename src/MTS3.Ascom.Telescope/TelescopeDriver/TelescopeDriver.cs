@@ -1332,7 +1332,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 try
                 {
-                    CheckConnected("DoesRefraction Get");
+                    CheckConnected("DoesRefraction Set");
                     LogMessage("DoesRefraction Set", value.ToString());
                     TelescopeHardware.DoesRefraction = value;
                 }
