@@ -1,13 +1,10 @@
-﻿// TODO fill in this information for your driver, then remove this line!
-//
+﻿//
 // ASCOM Telescope hardware class for MtsMTS3Telescope
 //
-// Description:	 <To be completed by driver developer>
+// Description:       Shared hardware implementation for the MTS-3 ASCOM telescope driver
 //
-// Implements:	ASCOM Telescope interface version: <To be completed by driver developer>
-// Author:		(XXX) Your N. Here <your@email.here>
+// Implements:        ASCOM Telescope interface version 4
 
-// TODO: Customise the SetConnected and InitialiseHardware methods as needed for your hardware
 
 using System;
 using System.Collections;
@@ -28,12 +25,8 @@ using MTS3.Core.Safety;
 namespace ASCOM.MtsMTS3Telescope.Telescope
 {
     //
-    // TODO Customise the InitialiseHardware() method with code to set up a communication path to your hardware and validate that the hardware exists
     //
-    // TODO Customise the SetConnected() method with code to connect to and disconnect from your hardware
-    // NOTE You should not need to customise the code in the Connecting, Connect() and Disconnect() members as these are already fully implemented and call SetConnected() when appropriate.
     //
-    // TODO Replace the not implemented exceptions with code to implement the functions or throw the appropriate ASCOM exceptions.
     //
 
     /// <summary>
@@ -312,8 +305,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         public static void CommandBlind(string command, bool raw)
         {
             CheckConnected("CommandBlind");
-            // TODO The optional CommandBlind method should either be implemented OR throw a MethodNotImplementedException
-            // If implemented, CommandBlind must send the supplied command to the mount and return immediately without waiting for a response
+            // Arbitrary device commands are intentionally not exposed by this driver.
 
             throw new MethodNotImplementedException($"CommandBlind - Command:{command}, Raw: {raw}.");
         }
@@ -333,8 +325,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         public static bool CommandBool(string command, bool raw)
         {
             CheckConnected("CommandBool");
-            // TODO The optional CommandBool method should either be implemented OR throw a MethodNotImplementedException
-            // If implemented, CommandBool must send the supplied command to the mount, wait for a response and parse this to return a True or False value
+            // Arbitrary device commands are intentionally not exposed by this driver.
 
             throw new MethodNotImplementedException($"CommandBool - Command:{command}, Raw: {raw}.");
         }
@@ -354,8 +345,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         public static string CommandString(string command, bool raw)
         {
             CheckConnected("CommandString");
-            // TODO The optional CommandString method should either be implemented OR throw a MethodNotImplementedException
-            // If implemented, CommandString must send the supplied command to the mount and wait for a response before returning this to the client
+            // Arbitrary device commands are intentionally not exposed by this driver.
 
             throw new MethodNotImplementedException($"CommandString - Command:{command}, Raw: {raw}.");
         }
@@ -364,7 +354,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// Deterministically release both managed and unmanaged resources that are used by this class.
         /// </summary>
         /// <remarks>
-        /// TODO: Release any managed or unmanaged resources that are used in this class.
         /// 
         /// Do not call this method from the Dispose method in your driver class.
         ///
@@ -820,7 +809,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// <value>The description.</value>
         public static string Description
         {
-            // TODO customise this device description if required
             get
             {
                 LogMessage("Description Get", DriverDescription);
@@ -1514,7 +1502,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                // TODO: PulseGuide実装時に、実際のガイド状態を返すよう変更する。
+                // PulseGuide is intentionally unsupported; guiding is performed through ST-4.
                 return false;
             }
         }

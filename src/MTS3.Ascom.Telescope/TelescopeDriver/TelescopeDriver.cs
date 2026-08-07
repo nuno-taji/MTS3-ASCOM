@@ -1,11 +1,9 @@
-// TODO fill in this information for your driver, then remove this line!
 //
 // ASCOM Telescope driver for MtsMTS3Telescope
 //
-// Description:	 <To be completed by driver developer>
+// Description:       ASCOM Telescope driver for the MTS-3 controller
 //
-// Implements:	ASCOM Telescope interface version: <To be completed by driver developer>
-// Author:		(XXX) Your N. Here <your@email.here>
+// Implements:        ASCOM Telescope interface version 4
 //
 
 using System;
