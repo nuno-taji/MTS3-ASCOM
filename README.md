@@ -221,6 +221,20 @@ Using `dotnet build` for the complete solution is not recommended because
 the .NET Framework ASCOM project contains legacy resource handling that
 is intended to be built with Visual Studio MSBuild.
 
+## License
+
+MTS3-ASCOM is distributed under the MIT License.
+See LICENSE for details.
+
+MTS3-ASCOM uses the ASCOM Platform and was developed using the ASCOM
+.NET Local Server driver template infrastructure. The ASCOM Platform is
+maintained by the ASCOM Initiative and is a separate prerequisite for
+this project; ASCOM Platform assemblies are not distributed as part of
+MTS3-ASCOM.
+
+Third-party components and upstream material, where applicable, remain
+subject to their respective license terms.
+
 ## Project status
 
 Version 1.0.0 is being prepared for its first public release.
