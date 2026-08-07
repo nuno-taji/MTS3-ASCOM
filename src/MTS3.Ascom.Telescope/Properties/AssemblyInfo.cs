@@ -6,13 +6,13 @@ using System.Runtime.InteropServices;
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
 //
-// TODO - Add your authorship information here
-[assembly: AssemblyTitle("ASCOM.MtsMTS3Telescope.Telescope")]
-[assembly: AssemblyDescription("ASCOM Local Server Telescope driver for MtsMTS3Telescope")]
+// Assembly metadata for MTS3-ASCOM
+[assembly: AssemblyTitle("MTS3-ASCOM")]
+[assembly: AssemblyDescription("ASCOM Telescope driver for the MTS-3 controller")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("The ASCOM Initiative")]
-[assembly: AssemblyProduct("ASCOM Local Server Telescope driver for MtsMTS3Telescope")]
-[assembly: AssemblyCopyright("Copyright © 2026 The ASCOM Initiative")]
+[assembly: AssemblyCompany("")]
+[assembly: AssemblyProduct("MTS3-ASCOM")]
+[assembly: AssemblyCopyright("")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
@@ -30,5 +30,5 @@ using System.Runtime.InteropServices;
 // You can specify all the values or you can default the Build and Revision Numbers 
 // by using the '*' as shown below:
 
-[assembly: AssemblyVersion("7.0.0.0")]
-[assembly: AssemblyFileVersion("7.0.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
