@@ -491,20 +491,22 @@ namespace ASCOM.LocalServer
                 Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}\\Programmable", false);
                 Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}", false);
 
-                // Uncomment the following lines to remove ASCOM Profile information when unregistering.
-                // Unregistering often occurs during version upgrades and, if the code below is enabled, will result in loss of all device configuration during the upgrade.
-                // For this reason, enabling this capability is not recommended.
-
-                //try
-                //{
-                //    TL.LogMessage("UnregisterObjects", $"Deleting ASCOM Profile registration for {driverType.Name} ({progId})");
-                //    using (var profile = new Profile())
-                //    {
-                //        profile.DeviceType = driverType.Name;
-                //        profile.Unregister(progId);
-                //    }
-                //}
-                //catch (Exception) { }
+                // Explicit /unregister represents a real driver uninstall.
+                // Version upgrades do not call /unregister, so device configuration
+                // is preserved during upgrades but removed during a true uninstall.
+                try
+                {
+                    TL.LogMessage("UnregisterObjects", $"Deleting ASCOM Profile registration for {driverType.Name} ({progId})");
+                    using (var profile = new Profile())
+                    {
+                        profile.DeviceType = driverType.Name;
+                        profile.Unregister(progId);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    TL.LogMessageCrLf("UnregisterObjects", $"ASCOM Profile unregister exception: {ex}");
+                }
             }
         }
 
