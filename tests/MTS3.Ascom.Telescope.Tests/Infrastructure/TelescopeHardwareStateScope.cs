@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using MTS3.Core.Protocol;
+using MTS3.Core.Safety;
 using Xunit;
 
 namespace MTS3.Ascom.Telescope.Tests.Infrastructure
@@ -83,6 +84,22 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         internal bool TraceLoggerEnabled =>
             reflection.ReadTraceLoggerEnabled();
 
+        internal string SlewTrackingStateName =>
+            reflection.ReadSlewTrackingStateName();
+
+        internal MoveAxisState MoveAxisState =>
+            reflection.ReadHardwareField<MoveAxisState>(
+                TelescopeHardwareMembers.MoveAxisState);
+
+        internal Guid? MoveAxisOwnerUniqueId =>
+            reflection.ReadHardwareField<Guid?>(
+                TelescopeHardwareMembers.MoveAxisOwnerUniqueId);
+
+        internal int UniqueIdCount =>
+            reflection.ReadHardwareField<IList>(
+                TelescopeHardwareMembers.UniqueIds)
+                .Count;
+
         internal static TelescopeHardwareStateScope Create(
             DriverReflection reflection)
         {
@@ -130,6 +147,53 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         internal void InjectProtocol(Lx200Protocol protocol)
         {
             reflection.InjectProtocol(protocol);
+        }
+
+        internal T ReadHardwareField<T>(string fieldName)
+        {
+            return reflection.ReadHardwareField<T>(fieldName);
+        }
+
+        internal void WriteHardwareField(
+            string fieldName,
+            object? value)
+        {
+            reflection.WriteHardwareField(
+                fieldName,
+                value);
+        }
+
+        internal void WriteSlewTrackingState(string valueName)
+        {
+            reflection.WriteSlewTrackingState(valueName);
+        }
+
+        internal void WriteMoveAxisState(MoveAxisState state)
+        {
+            WriteHardwareField(
+                TelescopeHardwareMembers.MoveAxisState,
+                state);
+        }
+
+        internal void SetFakeConnectedState(bool connected)
+        {
+            WriteHardwareField(
+                TelescopeHardwareMembers.ConnectedState,
+                connected);
+        }
+
+        internal void SeedUniqueIds(params Guid[] uniqueIds)
+        {
+            IList currentUniqueIds =
+                reflection.ReadHardwareField<IList>(
+                    TelescopeHardwareMembers.UniqueIds);
+
+            currentUniqueIds.Clear();
+
+            foreach (Guid uniqueId in uniqueIds)
+            {
+                currentUniqueIds.Add(uniqueId);
+            }
         }
 
         internal void AssertRestored()

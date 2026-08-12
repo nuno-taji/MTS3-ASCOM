@@ -49,10 +49,14 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             "ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware";
 
         private const string ServerTypeName = "ASCOM.LocalServer.Server";
+        private const string TelescopeAxesAssemblyName = "ASCOM.DeviceInterfaces";
+        private const string TelescopeAxesTypeName =
+            "ASCOM.DeviceInterface.TelescopeAxes";
         private const string TelescopeDriverProgIdFieldName = "DriverProgId";
         private const string TelescopeDriverDescriptionFieldName = "DriverDescription";
         private const string ServerObjectCountPropertyName = "ObjectCount";
         private const string TraceLoggerEnabledPropertyName = "Enabled";
+        private const string SlewTrackingStateTypeName = "SlewTrackingState";
 
         private const BindingFlags StaticMemberFlags =
             BindingFlags.Public |
@@ -218,6 +222,108 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 protocol);
         }
 
+        internal string ReadSlewTrackingStateName()
+        {
+            object state = ReadHardwareField<object>(
+                TelescopeHardwareMembers.SlewTrackingState);
+
+            return state.ToString();
+        }
+
+        internal void WriteSlewTrackingState(string valueName)
+        {
+            WriteHardwareField(
+                TelescopeHardwareMembers.SlewTrackingState,
+                ReadPrivateEnumValue(
+                    SlewTrackingStateTypeName,
+                    valueName));
+        }
+
+        internal void InvokeAbortSlew()
+        {
+            InvokeHardwareMethod(
+                "AbortSlew",
+                Type.EmptyTypes);
+        }
+
+        internal void InvokeFinalDisconnect(
+            Guid uniqueId)
+        {
+            InvokeHardwareMethod(
+                "SetConnected",
+                new[] { typeof(Guid), typeof(bool) },
+                uniqueId,
+                false);
+        }
+
+        internal void InvokeMoveAxis(
+            Guid uniqueId,
+            string axisValueName,
+            double rate)
+        {
+            Type telescopeAxesType = RequireReferencedType(
+                TelescopeAxesAssemblyName,
+                TelescopeAxesTypeName);
+
+            object axisValue = ReadEnumValue(
+                telescopeAxesType,
+                axisValueName);
+
+            InvokeHardwareMethod(
+                "MoveAxis",
+                new[]
+                {
+                    typeof(Guid),
+                    telescopeAxesType,
+                    typeof(double)
+                },
+                uniqueId,
+                axisValue,
+                rate);
+        }
+
+        internal bool InvokeUpdateSlewTrackingStateFromCoordinates(
+            double currentRightAscension,
+            double currentDeclination,
+            DateTime nowUtc)
+        {
+            return ReadValue<bool>(
+                InvokeHardwareMethod(
+                    "UpdateSlewTrackingStateFromCoordinates",
+                    new[]
+                    {
+                        typeof(double),
+                        typeof(double),
+                        typeof(DateTime)
+                    },
+                    currentRightAscension,
+                    currentDeclination,
+                    nowUtc),
+                "return value from " +
+                "TelescopeHardware.UpdateSlewTrackingStateFromCoordinates");
+        }
+
+        internal bool InvokeUpdateMoveAxisStateFromCoordinates(
+            double currentRightAscension,
+            double currentDeclination,
+            DateTime nowUtc)
+        {
+            return ReadValue<bool>(
+                InvokeHardwareMethod(
+                    "UpdateMoveAxisStateFromCoordinates",
+                    new[]
+                    {
+                        typeof(double),
+                        typeof(double),
+                        typeof(DateTime)
+                    },
+                    currentRightAscension,
+                    currentDeclination,
+                    nowUtc),
+                "return value from " +
+                "TelescopeHardware.UpdateMoveAxisStateFromCoordinates");
+        }
+
         internal object ReadPrivateEnumValue(
             string enumTypeName,
             string valueName)
@@ -225,6 +331,21 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             Type enumType = RequireNestedType(
                 TelescopeHardwareType,
                 enumTypeName);
+
+            return ReadEnumValue(
+                enumType,
+                valueName);
+        }
+
+        private static object ReadEnumValue(
+            Type enumType,
+            string valueName)
+        {
+            if (!enumType.IsEnum)
+            {
+                throw new XunitException(
+                    $"Required type '{enumType.FullName}' is not an enum.");
+            }
 
             try
             {
@@ -301,6 +422,30 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             }
 
             return type;
+        }
+
+        private Type RequireReferencedType(
+            string assemblyName,
+            string typeName)
+        {
+            AssemblyName? reference = DriverAssembly
+                .GetReferencedAssemblies()
+                .SingleOrDefault(candidate =>
+                    string.Equals(
+                        candidate.Name,
+                        assemblyName,
+                        StringComparison.OrdinalIgnoreCase));
+
+            if (reference == null)
+            {
+                throw new XunitException(
+                    $"Required assembly reference '{assemblyName}' was not " +
+                    $"found in '{DriverAssembly.FullName}'.");
+            }
+
+            return RequireType(
+                Assembly.Load(reference),
+                typeName);
         }
 
         private static Type RequireNestedType(
