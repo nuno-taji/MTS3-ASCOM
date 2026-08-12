@@ -120,6 +120,8 @@
 
 		<Compile Include="SharedResources.cs" />
 
+		<Compile Include="Support\LatestWinsStatusPublisher.cs" />
+
 		<Compile Include="Support\StatusSnapshot.cs" />
 
 		<Compile Include="Support\SupportBridge.cs" />

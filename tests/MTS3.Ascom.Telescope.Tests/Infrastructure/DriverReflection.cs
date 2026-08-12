@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using MTS3.Core.Protocol;
 using Xunit.Sdk;
 
@@ -65,6 +67,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             "ASCOM.LocalServer.Support.SupportStateProvider";
         private const string StatusSnapshotTypeName =
             "ASCOM.LocalServer.Support.StatusSnapshot";
+        private const string LatestWinsStatusPublisherTypeName =
+            "ASCOM.LocalServer.Support.LatestWinsStatusPublisher";
         private const string TelescopeAxesAssemblyName = "ASCOM.DeviceInterfaces";
         private const string TelescopeAxesTypeName =
             "ASCOM.DeviceInterface.TelescopeAxes";
@@ -90,7 +94,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             Type telescopeHardwareType,
             Type serverType,
             Type supportStateProviderType,
-            Type statusSnapshotType)
+            Type statusSnapshotType,
+            Type latestWinsStatusPublisherType)
         {
             DriverAssembly = driverAssembly;
             TelescopeType = telescopeType;
@@ -98,6 +103,7 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             ServerType = serverType;
             SupportStateProviderType = supportStateProviderType;
             StatusSnapshotType = statusSnapshotType;
+            LatestWinsStatusPublisherType = latestWinsStatusPublisherType;
         }
 
         internal Assembly DriverAssembly { get; }
@@ -112,6 +118,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
         internal Type StatusSnapshotType { get; }
 
+        internal Type LatestWinsStatusPublisherType { get; }
+
         internal static DriverReflection Load()
         {
             Assembly driverAssembly =
@@ -124,7 +132,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 RequireType(driverAssembly, TelescopeHardwareTypeName),
                 RequireType(driverAssembly, ServerTypeName),
                 RequireType(driverAssembly, SupportStateProviderTypeName),
-                RequireType(driverAssembly, StatusSnapshotTypeName));
+                RequireType(driverAssembly, StatusSnapshotTypeName),
+                RequireType(driverAssembly, LatestWinsStatusPublisherTypeName));
         }
 
         internal IReadOnlyList<Assembly> LoadAscomDependencies()
@@ -302,6 +311,146 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             return ReadValue<T>(
                 property.GetValue(snapshot, null),
                 $"property '{StatusSnapshotType.FullName}.{property.Name}'");
+        }
+
+        internal object CreateStatusSnapshot(int marker)
+        {
+            ConstructorInfo constructor = StatusSnapshotType
+                .GetConstructors(InstanceMemberFlags)
+                .Single();
+
+            ParameterInfo[] parameters = constructor.GetParameters();
+
+            return constructor.Invoke(new object?[]
+            {
+                new DateTime(2026, 1, 1).AddTicks(marker),
+                marker,
+                $"COM_TEST_STATUS_{marker}",
+                false,
+                ReadEnumValue(parameters[4].ParameterType, "Idle"),
+                ReadEnumValue(parameters[5].ParameterType, "Idle")
+            });
+        }
+
+        internal object CreateLatestWinsStatusPublisher(
+            Func<object, Task>? deliverAsync,
+            Action<Exception>? reportFailure = null)
+        {
+            Type consumerType = typeof(Func<,>).MakeGenericType(
+                StatusSnapshotType,
+                typeof(Task));
+
+            Delegate? typedConsumer = null;
+
+            if (deliverAsync != null)
+            {
+                ParameterExpression snapshot = Expression.Parameter(
+                    StatusSnapshotType,
+                    "snapshot");
+
+                typedConsumer = Expression.Lambda(
+                        consumerType,
+                        Expression.Invoke(
+                            Expression.Constant(deliverAsync),
+                            Expression.Convert(snapshot, typeof(object))),
+                        snapshot)
+                    .Compile();
+            }
+
+            ConstructorInfo? constructor =
+                LatestWinsStatusPublisherType.GetConstructor(
+                    InstanceMemberFlags,
+                    null,
+                    new[] { consumerType, typeof(Action<Exception>) },
+                    null);
+
+            if (constructor == null)
+            {
+                throw new XunitException(
+                    $"Required constructor on " +
+                    $"'{LatestWinsStatusPublisherType.FullName}' was not found.");
+            }
+
+            try
+            {
+                return constructor.Invoke(new object?[]
+                {
+                    typedConsumer,
+                    reportFailure
+                });
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
+
+        internal bool PublishLatestWinsStatus(
+            object publisher,
+            object? snapshot)
+        {
+            MethodInfo method = RequireInstanceMethod(
+                LatestWinsStatusPublisherType,
+                "Publish",
+                new[] { StatusSnapshotType });
+
+            try
+            {
+                return ReadValue<bool>(
+                    method.Invoke(publisher, new[] { snapshot }),
+                    $"return value from " +
+                    $"{LatestWinsStatusPublisherType.FullName}.{method.Name}");
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
+
+        internal void DisposeLatestWinsStatusPublisher(object publisher)
+        {
+            ((IDisposable)publisher).Dispose();
+        }
+
+        internal bool ReadLatestWinsStatusPublisherDrainActive(
+            object publisher)
+        {
+            FieldInfo? syncRoot = LatestWinsStatusPublisherType.GetField(
+                "syncRoot",
+                InstanceMemberFlags);
+
+            FieldInfo? drainActive = LatestWinsStatusPublisherType.GetField(
+                "drainActive",
+                InstanceMemberFlags);
+
+            if (syncRoot == null || drainActive == null)
+            {
+                throw new XunitException(
+                    $"Required synchronization fields on " +
+                    $"'{LatestWinsStatusPublisherType.FullName}' were not found.");
+            }
+
+            object gate = ReadValue<object>(
+                syncRoot.GetValue(publisher),
+                $"field '{LatestWinsStatusPublisherType.FullName}.syncRoot'");
+
+            lock (gate)
+            {
+                return ReadValue<bool>(
+                    drainActive.GetValue(publisher),
+                    $"field " +
+                    $"'{LatestWinsStatusPublisherType.FullName}.drainActive'");
+            }
         }
 
         internal void InjectProtocol(Lx200Protocol protocol)
