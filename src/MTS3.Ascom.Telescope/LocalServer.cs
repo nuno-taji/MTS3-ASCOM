@@ -21,6 +21,7 @@ using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using ASCOM.LocalServer.Support;
 using ASCOM.Utilities;
 using Microsoft.Win32;
 
@@ -85,6 +86,8 @@ namespace ASCOM.LocalServer
             TL.LogMessage("Main", $"Registering class factories");
             RegisterClassFactories();
 
+            SupportBridge supportBridge = new SupportBridge();
+
             // Start the garbage collection thread.
             TL.LogMessage("Main", $"Starting garbage collection");
             StartGarbageCollection(10000);
@@ -99,6 +102,8 @@ namespace ASCOM.LocalServer
             }
             finally
             {
+                supportBridge.Dispose();
+
                 // Revoke the class factories immediately without waiting until the thread has stopped
                 TL.LogMessage("Main", $"Revoking class factories");
                 RevokeClassFactories();

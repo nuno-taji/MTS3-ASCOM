@@ -120,6 +120,8 @@
 
 		<Compile Include="SharedResources.cs" />
 
+		<Compile Include="Support\SupportBridge.cs" />
+
 		<Compile Include="TelescopeDriver\Rates.cs" />
 
 		<Compile Include="TelescopeDriver\SetupDialogForm.cs">
