@@ -246,6 +246,17 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 Type.EmptyTypes);
         }
 
+        internal void InvokeSlewToCoordinatesAsync(
+            double rightAscension,
+            double declination)
+        {
+            InvokeHardwareMethod(
+                "SlewToCoordinatesAsync",
+                new[] { typeof(double), typeof(double) },
+                rightAscension,
+                declination);
+        }
+
         internal void InvokeFinalDisconnect(
             Guid uniqueId)
         {
