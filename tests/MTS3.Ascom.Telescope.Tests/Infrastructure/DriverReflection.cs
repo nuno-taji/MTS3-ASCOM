@@ -11,6 +11,7 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 {
     internal static class TelescopeHardwareMembers
     {
+        internal const string ComPort = "comPort";
         internal const string ConnectedState = "connectedState";
         internal const string Protocol = "protocol";
         internal const string Transport = "transport";
@@ -38,6 +39,17 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         internal const string MoveAxisStoppingStartedUtc = "moveAxisStoppingStartedUtc";
     }
 
+    internal static class StatusSnapshotMembers
+    {
+        internal const string CapturedUtc = "CapturedUtc";
+        internal const string ConnectedAscomClientCount = "ConnectedAscomClientCount";
+        internal const string ConfiguredComPort = "ConfiguredComPort";
+        internal const string CachedHardwareConnected = "CachedHardwareConnected";
+        internal const string GotoState = "GotoState";
+        internal const string MoveAxisState = "MoveAxisState";
+        internal const string IsCachedMotionActive = "IsCachedMotionActive";
+    }
+
     internal sealed class DriverReflection
     {
         internal const string DriverProgId = "ASCOM.MtsMTS3Telescope.Telescope";
@@ -49,6 +61,10 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             "ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware";
 
         private const string ServerTypeName = "ASCOM.LocalServer.Server";
+        private const string SupportStateProviderTypeName =
+            "ASCOM.LocalServer.Support.SupportStateProvider";
+        private const string StatusSnapshotTypeName =
+            "ASCOM.LocalServer.Support.StatusSnapshot";
         private const string TelescopeAxesAssemblyName = "ASCOM.DeviceInterfaces";
         private const string TelescopeAxesTypeName =
             "ASCOM.DeviceInterface.TelescopeAxes";
@@ -72,12 +88,16 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             Assembly driverAssembly,
             Type telescopeType,
             Type telescopeHardwareType,
-            Type serverType)
+            Type serverType,
+            Type supportStateProviderType,
+            Type statusSnapshotType)
         {
             DriverAssembly = driverAssembly;
             TelescopeType = telescopeType;
             TelescopeHardwareType = telescopeHardwareType;
             ServerType = serverType;
+            SupportStateProviderType = supportStateProviderType;
+            StatusSnapshotType = statusSnapshotType;
         }
 
         internal Assembly DriverAssembly { get; }
@@ -87,6 +107,10 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         private Type TelescopeHardwareType { get; }
 
         private Type ServerType { get; }
+
+        private Type SupportStateProviderType { get; }
+
+        internal Type StatusSnapshotType { get; }
 
         internal static DriverReflection Load()
         {
@@ -98,7 +122,9 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 driverAssembly,
                 RequireType(driverAssembly, TelescopeTypeName),
                 RequireType(driverAssembly, TelescopeHardwareTypeName),
-                RequireType(driverAssembly, ServerTypeName));
+                RequireType(driverAssembly, ServerTypeName),
+                RequireType(driverAssembly, SupportStateProviderTypeName),
+                RequireType(driverAssembly, StatusSnapshotTypeName));
         }
 
         internal IReadOnlyList<Assembly> LoadAscomDependencies()
@@ -213,6 +239,69 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 InstanceMemberFlags);
 
             property.SetValue(traceLogger, enabled, null);
+        }
+
+        internal object CaptureSupportStatus()
+        {
+            object? provider = Activator.CreateInstance(
+                SupportStateProviderType,
+                true);
+
+            if (provider == null)
+            {
+                throw new XunitException(
+                    $"Could not create '{SupportStateProviderType.FullName}'.");
+            }
+
+            MethodInfo method = RequireInstanceMethod(
+                SupportStateProviderType,
+                "CaptureStatus",
+                Type.EmptyTypes);
+
+            try
+            {
+                object? snapshot = method.Invoke(provider, null);
+
+                if (snapshot == null ||
+                    !StatusSnapshotType.IsInstanceOfType(snapshot))
+                {
+                    throw new XunitException(
+                        $"'{SupportStateProviderType.FullName}.{method.Name}' " +
+                        $"did not return '{StatusSnapshotType.FullName}'.");
+                }
+
+                return snapshot;
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
+
+        internal T ReadStatusSnapshotProperty<T>(
+            object snapshot,
+            string propertyName)
+        {
+            if (!StatusSnapshotType.IsInstanceOfType(snapshot))
+            {
+                throw new XunitException(
+                    $"Expected an instance of '{StatusSnapshotType.FullName}', " +
+                    $"but received '{snapshot?.GetType().FullName ?? "null"}'.");
+            }
+
+            PropertyInfo property = RequireProperty(
+                StatusSnapshotType,
+                propertyName,
+                InstanceMemberFlags);
+
+            return ReadValue<T>(
+                property.GetValue(snapshot, null),
+                $"property '{StatusSnapshotType.FullName}.{property.Name}'");
         }
 
         internal void InjectProtocol(Lx200Protocol protocol)
@@ -534,6 +623,32 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
                 throw new XunitException(
                     $"Required static method '{declaringType.FullName}." +
+                    $"{methodName}({parameters})' was not found.");
+            }
+
+            return method;
+        }
+
+        private static MethodInfo RequireInstanceMethod(
+            Type declaringType,
+            string methodName,
+            Type[] parameterTypes)
+        {
+            MethodInfo? method = declaringType.GetMethod(
+                methodName,
+                InstanceMemberFlags,
+                null,
+                parameterTypes,
+                null);
+
+            if (method == null)
+            {
+                string parameters = string.Join(
+                    ", ",
+                    parameterTypes.Select(type => type.FullName));
+
+                throw new XunitException(
+                    $"Required instance method '{declaringType.FullName}." +
                     $"{methodName}({parameters})' was not found.");
             }
 

@@ -10,6 +10,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using ASCOM;
@@ -17,6 +18,7 @@ using ASCOM.Astrometry;
 using ASCOM.Astrometry.AstroUtils;
 using ASCOM.Astrometry.NOVAS;
 using ASCOM.DeviceInterface;
+using ASCOM.LocalServer.Support;
 using ASCOM.Utilities;
 using MTS3.Core.Communication;
 using MTS3.Core.Protocol;
@@ -184,7 +186,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 tl = new TraceLogger("", "MtsMTS3Telescope.Hardware");
 
                 // DriverProgId has to be set here because it used by ReadProfile to get the TraceState flag.
-                DriverProgId = Telescope.DriverProgId; // Get this device's ProgID so that it can be used to read the Profile configuration values
+                DriverProgId = Marshal.GenerateProgIdForType(typeof(Telescope)); // Get this device's ProgID so that it can be used to read the Profile configuration values
 
                 // ReadProfile has to go here before anything is written to the log because it loads the TraceLogger enable / disable state.
                 ReadProfile(); // Read device configuration from the ASCOM Profile store, including the trace state
@@ -230,6 +232,64 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 LogMessage("InitialiseHardware", $"One-off initialisation complete.");
                 runOnce = true; // Set the flag to ensure that this code is not run again
+            }
+        }
+
+        internal static HardwareSupportState CaptureSupportState()
+        {
+            lock (connectionLock)
+            {
+                return new HardwareSupportState(
+                    DateTime.UtcNow,
+                    uniqueIds.Count,
+                    comPort,
+                    connectedState,
+                    MapSupportGotoState(slewTrackingState),
+                    MapSupportMoveAxisState(moveAxisState));
+            }
+        }
+
+        private static SupportGotoState MapSupportGotoState(
+            SlewTrackingState state)
+        {
+            switch (state)
+            {
+                case SlewTrackingState.Idle:
+                    return SupportGotoState.Idle;
+                case SlewTrackingState.Starting:
+                    return SupportGotoState.Starting;
+                case SlewTrackingState.Moving:
+                    return SupportGotoState.Moving;
+                case SlewTrackingState.Settling:
+                    return SupportGotoState.Settling;
+                case SlewTrackingState.Stopping:
+                    return SupportGotoState.Stopping;
+                default:
+                    return SupportGotoState.Unknown;
+            }
+        }
+
+        private static SupportMoveAxisState MapSupportMoveAxisState(
+            MoveAxisState state)
+        {
+            switch (state)
+            {
+                case MoveAxisState.Idle:
+                    return SupportMoveAxisState.Idle;
+                case MoveAxisState.PrimaryPositive:
+                    return SupportMoveAxisState.PrimaryPositive;
+                case MoveAxisState.PrimaryNegative:
+                    return SupportMoveAxisState.PrimaryNegative;
+                case MoveAxisState.PrimaryStopping:
+                    return SupportMoveAxisState.PrimaryStopping;
+                case MoveAxisState.SecondaryPositive:
+                    return SupportMoveAxisState.SecondaryPositive;
+                case MoveAxisState.SecondaryNegative:
+                    return SupportMoveAxisState.SecondaryNegative;
+                case MoveAxisState.SecondaryStopping:
+                    return SupportMoveAxisState.SecondaryStopping;
+                default:
+                    return SupportMoveAxisState.Unknown;
             }
         }
 

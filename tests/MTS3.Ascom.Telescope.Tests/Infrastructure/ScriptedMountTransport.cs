@@ -64,6 +64,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         private readonly List<string> commands =
             new List<string>();
 
+        private bool isConnected;
+
         internal IReadOnlyList<TransportOperation> Operations => operations;
 
         internal IReadOnlyList<string> Commands => commands;
@@ -74,7 +76,21 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
         internal int DisposeCallCount { get; private set; }
 
-        public bool IsConnected { get; private set; }
+        public bool IsConnected
+        {
+            get
+            {
+                IsConnectedReadCount++;
+                return isConnected;
+            }
+
+            private set
+            {
+                isConnected = value;
+            }
+        }
+
+        internal int IsConnectedReadCount { get; private set; }
 
         internal void EnqueueResult(
             TransportOperationKind kind,

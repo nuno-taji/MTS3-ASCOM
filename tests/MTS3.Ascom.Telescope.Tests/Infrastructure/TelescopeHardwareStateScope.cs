@@ -12,6 +12,7 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
     {
         private static readonly string[] StateFieldNames =
         {
+            TelescopeHardwareMembers.ComPort,
             TelescopeHardwareMembers.ConnectedState,
             TelescopeHardwareMembers.Protocol,
             TelescopeHardwareMembers.Transport,
@@ -72,6 +73,10 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         internal bool ConnectedState =>
             reflection.ReadHardwareField<bool>(
                 TelescopeHardwareMembers.ConnectedState);
+
+        internal string ConfiguredComPort =>
+            reflection.ReadHardwareField<string>(
+                TelescopeHardwareMembers.ComPort);
 
         internal object? Protocol =>
             reflection.ReadHardwareField<object?>(
@@ -180,6 +185,13 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             WriteHardwareField(
                 TelescopeHardwareMembers.ConnectedState,
                 connected);
+        }
+
+        internal void SetConfiguredComPort(string value)
+        {
+            WriteHardwareField(
+                TelescopeHardwareMembers.ComPort,
+                value);
         }
 
         internal void SeedUniqueIds(params Guid[] uniqueIds)
