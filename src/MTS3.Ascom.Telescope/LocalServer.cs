@@ -14,6 +14,7 @@
 //
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -37,7 +38,7 @@ namespace ASCOM.LocalServer
         private static int driversInUseCount; // Keeps a count on the total number of objects alive.
         private static int serverLockCount; // Keeps a lock count on this application.
         private static ArrayList driverTypes; // Served COM object types
-        private static ArrayList classFactories; // Served COM object class factories
+        private static List<ClassFactory> classFactories; // Served COM object class factories
         private static string localServerAppId = "{a10a8b87-79c4-4812-85bd-3d23789b9877}"; // Our AppId
         private static readonly Object lockObject = new object(); // Counter lock object
         private static TraceLogger TL; // TraceLogger for the local server (not the served driver, which has its own) - primarily to help debug local server issues
@@ -84,7 +85,24 @@ namespace ASCOM.LocalServer
 
             // Register the class factories of the served objects
             TL.LogMessage("Main", $"Registering class factories");
-            RegisterClassFactories();
+            bool registrationSucceeded;
+            try
+            {
+                registrationSucceeded = RegisterClassFactories();
+            }
+            catch (Exception ex)
+            {
+                TL.LogMessageCrLf("Main", $"Fatal class factory startup failure. Local server startup will terminate.\r\n{ex}");
+                TL.Dispose();
+                return;
+            }
+
+            if (!registrationSucceeded)
+            {
+                TL.LogMessage("Main", "Class factory startup failed. Local server startup will terminate.");
+                TL.Dispose();
+                return;
+            }
 
             SupportBridge supportBridge = new SupportBridge();
 
@@ -106,8 +124,14 @@ namespace ASCOM.LocalServer
 
                 // Revoke the class factories immediately without waiting until the thread has stopped
                 TL.LogMessage("Main", $"Revoking class factories");
-                RevokeClassFactories();
-                TL.LogMessage("Main", $"Class factories revoked");
+                if (RevokeClassFactories())
+                {
+                    TL.LogMessage("Main", $"Class factories revoked");
+                }
+                else
+                {
+                    TL.LogMessage("Main", $"Fatal class factory cleanup failure during shutdown");
+                }
 
                 // No new connections are now possible and the local server is irretrievably shutting down, so release resources in the Hardware classes
                 try
@@ -574,42 +598,183 @@ namespace ASCOM.LocalServer
         private static bool RegisterClassFactories()
         {
             TL.LogMessage("RegisterClassFactories", $"Registering class factories");
-            classFactories = new ArrayList();
-            foreach (Type driverType in driverTypes)
-            {
-                TL.LogMessage("RegisterClassFactories", $"  Creating class factory for: {driverType.Name}");
-                ClassFactory factory = new ClassFactory(driverType); // Use default context & flags
-                classFactories.Add(factory);
+            classFactories = new List<ClassFactory>();
 
-                TL.LogMessage("RegisterClassFactories", $"  Registering class factory for: {driverType.Name}");
-                if (!factory.RegisterClassObject())
+            return ExecuteClassFactoryStartupTransaction(
+                driverTypes,
+                driverTypeValue =>
                 {
-                    TL.LogMessage("RegisterClassFactories", $"  Failed to register class factory for " + driverType.Name);
-                    MessageBox.Show("Failed to register class factory for " + driverType.Name, "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                    Type driverType = (Type)driverTypeValue;
+                    TL.LogMessage("RegisterClassFactories", $"  Creating class factory for: {driverType.Name}");
+                    ClassFactory factory = new ClassFactory(driverType); // Use default context & flags
+                    classFactories.Add(factory);
+
+                    TL.LogMessage("RegisterClassFactories", $"  Registering class factory for: {driverType.Name}");
+                    bool registered = factory.RegisterClassObject();
+                    if (!registered)
+                    {
+                        TL.LogMessage("RegisterClassFactories", $"  Failed to register class factory for " + driverType.Name);
+                        MessageBox.Show("Failed to register class factory for " + driverType.Name, "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                        return false;
+                    }
+
+                    TL.LogMessage("RegisterClassFactories", $"  Registered class factory OK for: {driverType.Name}");
+                    return true;
+                },
+                () =>
+                {
+                    TL.LogMessage("RegisterClassFactories", $"Making class factories live");
+                    bool resumed = ClassFactory.ResumeClassObjects();
+                    TL.LogMessage("RegisterClassFactories", resumed ? "Class factories live OK" : "Failed to make class factories live");
+                    return resumed;
+                },
+                RollbackClassFactories);
+        }
+
+        internal static bool ExecuteClassFactoryStartupTransaction(
+            IEnumerable intendedFactories,
+            Func<object, bool> registerFactory,
+            Func<bool> resumeClassObjects,
+            Func<bool> rollbackClassFactories)
+        {
+            bool startupSucceeded = false;
+            Exception startupException = null;
+
+            try
+            {
+                foreach (object factory in intendedFactories)
+                {
+                    if (!registerFactory(factory)) return false;
+                }
+
+                if (!resumeClassObjects()) return false;
+
+                startupSucceeded = true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                startupException = ex;
+                throw;
+            }
+            finally
+            {
+                if (!startupSucceeded)
+                {
+                    bool rollbackSucceeded;
+                    Exception rollbackException = null;
+
+                    try
+                    {
+                        rollbackSucceeded = rollbackClassFactories();
+                    }
+                    catch (Exception ex)
+                    {
+                        rollbackException = ex;
+                        rollbackSucceeded = false;
+                    }
+
+                    if (!rollbackSucceeded)
+                    {
+                        string rollbackDetails = rollbackException == null
+                            ? string.Empty
+                            : $" Rollback exception: {rollbackException}";
+
+                        throw new System.InvalidOperationException(
+                            "Fatal class factory cleanup failure: rollback could not revoke every active registration." + rollbackDetails,
+                            startupException ?? rollbackException);
+                    }
+                }
+            }
+        }
+
+        private static bool RollbackClassFactories()
+        {
+            TL.LogMessage("RollbackClassFactories", "Rolling back class factory registrations");
+
+            Func<bool> suspendClassObjects = () =>
+            {
+                try
+                {
+                    bool suspended = ClassFactory.SuspendClassObjects();
+                    if (!suspended) TL.LogMessage("RollbackClassFactories", "Failed to suspend class factories; continuing revocation");
+                    return suspended;
+                }
+                catch (Exception ex)
+                {
+                    TL.LogMessageCrLf("RollbackClassFactories", $"Exception suspending class factories; continuing revocation\r\n{ex}");
                     return false;
                 }
-                TL.LogMessage("RegisterClassFactories", $"  Registered class factory OK for: {driverType.Name}");
+            };
+
+            Func<object, bool> revokeClassFactory = factoryValue =>
+            {
+                try
+                {
+                    bool revoked = ((ClassFactory)factoryValue).RevokeClassObject();
+                    if (!revoked) TL.LogMessage("RollbackClassFactories", "Failed to revoke an active class factory registration");
+                    return revoked;
+                }
+                catch (Exception ex)
+                {
+                    TL.LogMessageCrLf("RollbackClassFactories", $"Exception revoking an active class factory registration\r\n{ex}");
+                    return false;
+                }
+            };
+
+            bool cleanupSucceeded = ExecuteClassFactoryRollback(
+                classFactories,
+                suspendClassObjects,
+                revokeClassFactory,
+                () => classFactories.Clear());
+
+            TL.LogMessage(
+                "RollbackClassFactories",
+                cleanupSucceeded
+                    ? "Class factory rollback completed successfully"
+                    : "Fatal class factory rollback failure: one or more registrations remain active or uncertain");
+
+            return cleanupSucceeded;
+        }
+
+        internal static bool ExecuteClassFactoryRollback(
+            IEnumerable ownedFactories,
+            Func<bool> suspendClassObjects,
+            Func<object, bool> revokeClassFactory,
+            Action clearOwnedFactories)
+        {
+            try
+            {
+                suspendClassObjects();
+            }
+            catch
+            {
+                // Suspension is best-effort; every revoke must still be attempted.
             }
 
-            TL.LogMessage("RegisterClassFactories", $"Making class factories live");
-            ClassFactory.ResumeClassObjects(); // Served objects now go live
-            TL.LogMessage("RegisterClassFactories", $"Class factories live OK");
-            return true;
+            bool cleanupSucceeded = true;
+            foreach (object factory in ownedFactories)
+            {
+                try
+                {
+                    if (!revokeClassFactory(factory)) cleanupSucceeded = false;
+                }
+                catch
+                {
+                    cleanupSucceeded = false;
+                }
+            }
+
+            if (cleanupSucceeded) clearOwnedFactories();
+            return cleanupSucceeded;
         }
 
         /// <summary>
         /// Revoke the class factories
         /// </summary>
-        private static void RevokeClassFactories()
+        private static bool RevokeClassFactories()
         {
-            TL.LogMessage("RevokeClassFactories", $"Suspending class factories");
-            ClassFactory.SuspendClassObjects(); // Prevent race conditions
-            TL.LogMessage("RevokeClassFactories", $"Class factories suspended OK");
-
-            foreach (ClassFactory factory in classFactories)
-            {
-                factory.RevokeClassObject();
-            }
+            return RollbackClassFactories();
         }
 
         #endregion

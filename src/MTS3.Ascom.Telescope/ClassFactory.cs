@@ -111,6 +111,7 @@ namespace ASCOM.LocalServer
         protected UInt32 locked = 0;
         protected uint cookie;
         protected string progId;
+        private bool registrationActive;
 
         #endregion
 
@@ -162,14 +163,25 @@ namespace ASCOM.LocalServer
         public bool RegisterClassObject()
         {
             // Register the class factory
-            int i = CoRegisterClassObject(ref classId, this, classContext, flags, out cookie);
-            return (i == 0);
+            uint registeredCookie;
+            int i = CoRegisterClassObject(ref classId, this, classContext, flags, out registeredCookie);
+            if (i != 0) return false;
+
+            cookie = registeredCookie;
+            registrationActive = true;
+            return true;
         }
 
         public bool RevokeClassObject()
         {
+            if (!registrationActive) return true;
+
             int i = CoRevokeClassObject(cookie);
-            return (i == 0);
+            if (i != 0) return false;
+
+            registrationActive = false;
+            cookie = 0;
+            return true;
         }
 
         public static bool ResumeClassObjects()

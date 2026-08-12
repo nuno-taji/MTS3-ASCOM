@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -155,6 +156,52 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             }
 
             return loadedAssemblies;
+        }
+
+        internal bool InvokeClassFactoryStartupTransaction(
+            IEnumerable intendedFactories,
+            Func<object, bool> registerFactory,
+            Func<bool> resumeClassObjects,
+            Func<bool> rollbackClassFactories)
+        {
+            return ReadValue<bool>(
+                InvokeServerMethod(
+                    "ExecuteClassFactoryStartupTransaction",
+                    new[]
+                    {
+                        typeof(IEnumerable),
+                        typeof(Func<object, bool>),
+                        typeof(Func<bool>),
+                        typeof(Func<bool>)
+                    },
+                    intendedFactories,
+                    registerFactory,
+                    resumeClassObjects,
+                    rollbackClassFactories),
+                "return value from Server.ExecuteClassFactoryStartupTransaction");
+        }
+
+        internal bool InvokeClassFactoryRollback(
+            IEnumerable ownedFactories,
+            Func<bool> suspendClassObjects,
+            Func<object, bool> revokeClassFactory,
+            Action clearOwnedFactories)
+        {
+            return ReadValue<bool>(
+                InvokeServerMethod(
+                    "ExecuteClassFactoryRollback",
+                    new[]
+                    {
+                        typeof(IEnumerable),
+                        typeof(Func<bool>),
+                        typeof(Func<object, bool>),
+                        typeof(Action)
+                    },
+                    ownedFactories,
+                    suspendClassObjects,
+                    revokeClassFactory,
+                    clearOwnedFactories),
+                "return value from Server.ExecuteClassFactoryRollback");
         }
 
         internal void InitializeTelescopeHardware()
@@ -615,6 +662,31 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         {
             MethodInfo method = RequireMethod(
                 TelescopeHardwareType,
+                methodName,
+                parameterTypes);
+
+            try
+            {
+                return method.Invoke(null, arguments);
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
+
+        private object? InvokeServerMethod(
+            string methodName,
+            Type[] parameterTypes,
+            params object?[] arguments)
+        {
+            MethodInfo method = RequireMethod(
+                ServerType,
                 methodName,
                 parameterTypes);
 
