@@ -2992,8 +2992,62 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     $"RA: {slewTargetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
                     $"Dec: {slewTargetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
 
-                SlewStartResult result =
-                    protocol.StartSlew();
+                SlewStartResult result;
+
+                try
+                {
+                    result =
+                        protocol.StartSlew();
+                }
+                catch
+                {
+                    slewTrackingState =
+                        SlewTrackingState.Starting;
+
+                    DateTime stopRequestedUtc =
+                        DateTime.UtcNow;
+
+                    try
+                    {
+                        protocol.StopAllMotion();
+
+                        slewTrackingState =
+                            SlewTrackingState.Stopping;
+
+                        slewStoppingStartedUtc =
+                            stopRequestedUtc;
+
+                        lastSlewMotionUtc =
+                            stopRequestedUtc;
+
+                        try
+                        {
+                            LogMessage(
+                                "StartEquatorialSlewTracking",
+                                "Stop-all-motion command sent after the GOTO start " +
+                                "command failed or its completion was uncertain.");
+                        }
+                        catch
+                        {
+                        }
+                    }
+                    catch (Exception stopException)
+                    {
+                        try
+                        {
+                            LogMessage(
+                                "StartEquatorialSlewTracking",
+                                "The safety stop command also failed after the GOTO " +
+                                "start command failed or its completion was uncertain. " +
+                                $"Physical motion may be unknown: {stopException}");
+                        }
+                        catch
+                        {
+                        }
+                    }
+
+                    throw;
+                }
 
                 switch (result)
                 {
@@ -3028,7 +3082,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
             catch
             {
-                ResetSlewTrackingState();
+                if (slewTrackingState == SlewTrackingState.Idle)
+                {
+                    ResetSlewTrackingState();
+                }
+
                 throw;
             }
         }
