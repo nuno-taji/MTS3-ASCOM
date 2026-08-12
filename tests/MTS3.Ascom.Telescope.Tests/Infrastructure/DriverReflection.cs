@@ -1,11 +1,13 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Threading;
 using System.Threading.Tasks;
 using MTS3.Core.Protocol;
 using Xunit.Sdk;
@@ -70,6 +72,10 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             "ASCOM.LocalServer.Support.StatusSnapshot";
         private const string LatestWinsStatusPublisherTypeName =
             "ASCOM.LocalServer.Support.LatestWinsStatusPublisher";
+        private const string StatusWireMessageTypeName =
+            "ASCOM.LocalServer.Support.StatusWireMessage";
+        private const string StatusWireCodecTypeName =
+            "ASCOM.LocalServer.Support.StatusWireCodec";
         private const string TelescopeAxesAssemblyName = "ASCOM.DeviceInterfaces";
         private const string TelescopeAxesTypeName =
             "ASCOM.DeviceInterface.TelescopeAxes";
@@ -96,7 +102,9 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             Type serverType,
             Type supportStateProviderType,
             Type statusSnapshotType,
-            Type latestWinsStatusPublisherType)
+            Type latestWinsStatusPublisherType,
+            Type statusWireMessageType,
+            Type statusWireCodecType)
         {
             DriverAssembly = driverAssembly;
             TelescopeType = telescopeType;
@@ -105,6 +113,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             SupportStateProviderType = supportStateProviderType;
             StatusSnapshotType = statusSnapshotType;
             LatestWinsStatusPublisherType = latestWinsStatusPublisherType;
+            StatusWireMessageType = statusWireMessageType;
+            StatusWireCodecType = statusWireCodecType;
         }
 
         internal Assembly DriverAssembly { get; }
@@ -121,6 +131,10 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
         internal Type LatestWinsStatusPublisherType { get; }
 
+        private Type StatusWireMessageType { get; }
+
+        private Type StatusWireCodecType { get; }
+
         internal static DriverReflection Load()
         {
             Assembly driverAssembly =
@@ -134,7 +148,9 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 RequireType(driverAssembly, ServerTypeName),
                 RequireType(driverAssembly, SupportStateProviderTypeName),
                 RequireType(driverAssembly, StatusSnapshotTypeName),
-                RequireType(driverAssembly, LatestWinsStatusPublisherTypeName));
+                RequireType(driverAssembly, LatestWinsStatusPublisherTypeName),
+                RequireType(driverAssembly, StatusWireMessageTypeName),
+                RequireType(driverAssembly, StatusWireCodecTypeName));
         }
 
         internal IReadOnlyList<Assembly> LoadAscomDependencies()
@@ -362,6 +378,23 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
         internal object CreateStatusSnapshot(int marker)
         {
+            return CreateStatusSnapshot(
+                new DateTime(2026, 1, 1).AddTicks(marker),
+                marker,
+                $"COM_TEST_STATUS_{marker}",
+                false,
+                "Idle",
+                "Idle");
+        }
+
+        internal object CreateStatusSnapshot(
+            DateTime capturedUtc,
+            int connectedAscomClientCount,
+            string? configuredComPort,
+            bool cachedHardwareConnected,
+            string gotoState,
+            string moveAxisState)
+        {
             ConstructorInfo constructor = StatusSnapshotType
                 .GetConstructors(InstanceMemberFlags)
                 .Single();
@@ -370,13 +403,123 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
             return constructor.Invoke(new object?[]
             {
-                new DateTime(2026, 1, 1).AddTicks(marker),
-                marker,
-                $"COM_TEST_STATUS_{marker}",
-                false,
-                ReadEnumValue(parameters[4].ParameterType, "Idle"),
-                ReadEnumValue(parameters[5].ParameterType, "Idle")
+                capturedUtc,
+                connectedAscomClientCount,
+                configuredComPort,
+                cachedHardwareConnected,
+                ReadEnumValue(parameters[4].ParameterType, gotoState),
+                ReadEnumValue(parameters[5].ParameterType, moveAxisState)
             });
+        }
+
+        internal object CreateStatusSnapshotWithUnknownInternalStates()
+        {
+            ConstructorInfo constructor = StatusSnapshotType
+                .GetConstructors(InstanceMemberFlags)
+                .Single();
+
+            ParameterInfo[] parameters = constructor.GetParameters();
+
+            return constructor.Invoke(new object?[]
+            {
+                new DateTime(2026, 8, 12, 12, 34, 56, DateTimeKind.Utc),
+                0,
+                null,
+                false,
+                Enum.ToObject(parameters[4].ParameterType, int.MaxValue),
+                Enum.ToObject(parameters[5].ParameterType, int.MaxValue)
+            });
+        }
+
+        internal byte[] SerializeStatusWire(object snapshot)
+        {
+            if (!StatusSnapshotType.IsInstanceOfType(snapshot))
+            {
+                throw new XunitException(
+                    $"Expected an instance of '{StatusSnapshotType.FullName}'.");
+            }
+
+            return ReadValue<byte[]>(
+                InvokeStatusWireCodecMethod(
+                    "SerializeStatus",
+                    new[] { StatusSnapshotType },
+                    snapshot),
+                "return value from StatusWireCodec.SerializeStatus");
+        }
+
+        internal object DeserializeStatusWire(byte[] payload)
+        {
+            return ReadValue<object>(
+                InvokeStatusWireCodecMethod(
+                    "DeserializeStatus",
+                    new[] { typeof(byte[]) },
+                    payload),
+                "return value from StatusWireCodec.DeserializeStatus");
+        }
+
+        internal byte[] FrameStatusPayload(byte[] payload)
+        {
+            return ReadValue<byte[]>(
+                InvokeStatusWireCodecMethod(
+                    "FramePayload",
+                    new[] { typeof(byte[]) },
+                    payload),
+                "return value from StatusWireCodec.FramePayload");
+        }
+
+        internal object ReadStatusWireFrame(Stream stream)
+        {
+            return ReadValue<object>(
+                InvokeStatusWireCodecMethod(
+                    "ReadFrame",
+                    new[] { typeof(Stream) },
+                    stream),
+                "return value from StatusWireCodec.ReadFrame");
+        }
+
+        internal async Task<object> ReadStatusWireFrameAsync(
+            Stream stream,
+            CancellationToken cancellationToken)
+        {
+            object taskValue = ReadValue<object>(
+                InvokeStatusWireCodecMethod(
+                    "ReadFrameAsync",
+                    new[] { typeof(Stream), typeof(CancellationToken) },
+                    stream,
+                    cancellationToken),
+                "return value from StatusWireCodec.ReadFrameAsync");
+
+            var task = (Task)taskValue;
+            await task.ConfigureAwait(false);
+
+            PropertyInfo result = RequireProperty(
+                task.GetType(),
+                "Result",
+                InstanceMemberFlags);
+
+            return ReadValue<object>(
+                result.GetValue(task, null),
+                "result from StatusWireCodec.ReadFrameAsync");
+        }
+
+        internal T ReadStatusWireMessageProperty<T>(
+            object message,
+            string propertyName)
+        {
+            if (!StatusWireMessageType.IsInstanceOfType(message))
+            {
+                throw new XunitException(
+                    $"Expected an instance of '{StatusWireMessageType.FullName}'.");
+            }
+
+            PropertyInfo property = RequireProperty(
+                StatusWireMessageType,
+                propertyName,
+                InstanceMemberFlags);
+
+            return ReadValue<T>(
+                property.GetValue(message, null),
+                $"property '{StatusWireMessageType.FullName}.{property.Name}'");
         }
 
         internal object CreateLatestWinsStatusPublisher(
@@ -687,6 +830,31 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         {
             MethodInfo method = RequireMethod(
                 ServerType,
+                methodName,
+                parameterTypes);
+
+            try
+            {
+                return method.Invoke(null, arguments);
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
+
+        private object? InvokeStatusWireCodecMethod(
+            string methodName,
+            Type[] parameterTypes,
+            params object?[] arguments)
+        {
+            MethodInfo method = RequireMethod(
+                StatusWireCodecType,
                 methodName,
                 parameterTypes);
 

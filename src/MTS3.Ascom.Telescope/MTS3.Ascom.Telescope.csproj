@@ -102,7 +102,9 @@
 
 		<Reference Include="System" />
 		<Reference Include="System.Drawing" />
+		<Reference Include="System.Runtime.Serialization" />
 		<Reference Include="System.Windows.Forms" />
+		<Reference Include="System.Xml" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -127,6 +129,10 @@
 		<Compile Include="Support\SupportBridge.cs" />
 
 		<Compile Include="Support\SupportStateProvider.cs" />
+
+		<Compile Include="Support\StatusWireCodec.cs" />
+
+		<Compile Include="Support\StatusWireMessage.cs" />
 
 		<Compile Include="TelescopeDriver\Rates.cs" />
 
