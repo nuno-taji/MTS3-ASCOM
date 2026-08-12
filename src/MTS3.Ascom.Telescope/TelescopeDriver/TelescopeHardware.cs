@@ -1760,6 +1760,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             {
                                 protocol.StopAllMotion();
 
+                                ChangeMoveAxisStateToStopping(
+                                    failureUtc);
+
                                 LogMessage(
                                     "MoveAxis",
                                     "Stop-all-motion command sent after the " +
@@ -1771,11 +1774,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                                     "MoveAxis",
                                     "The safety stop command also failed. " +
                                     $"Physical motion may be unknown: {stopException}");
-                            }
-                            finally
-                            {
-                                ChangeMoveAxisStateToStopping(
-                                    failureUtc);
                             }
 
                             throw;
@@ -3190,25 +3188,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         $"{timeSinceSlewStarted.TotalSeconds:F1} seconds. " +
                         "Sending the stop-all-motion command as a safety action.");
 
-                    try
-                    {
-                        protocol.StopAllMotion();
+                    protocol.StopAllMotion();
 
-                        LogMessage(
-                            "UpdateSlewTrackingStateFromCoordinates",
-                            "Stop-all-motion command sent after the GOTO start timeout.");
-                    }
-                    finally
-                    {
-                        slewTrackingState =
-                            SlewTrackingState.Stopping;
+                    slewTrackingState =
+                        SlewTrackingState.Stopping;
 
-                        slewStoppingStartedUtc =
-                            nowUtc;
+                    slewStoppingStartedUtc =
+                        nowUtc;
 
-                        lastSlewMotionUtc =
-                            nowUtc;
-                    }
+                    lastSlewMotionUtc =
+                        nowUtc;
+
+                    LogMessage(
+                        "UpdateSlewTrackingStateFromCoordinates",
+                        "Stop-all-motion command sent after the GOTO start timeout.");
 
                     throw new ASCOM.InvalidOperationException(
                         "MTS-3 accepted the GOTO start command, but the telescope " +
@@ -3277,25 +3270,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             "but the current coordinates do not match the stored GOTO target. " +
                             "Sending the stop-all-motion command as a safety action.");
 
-                        try
-                        {
-                            protocol.StopAllMotion();
+                        protocol.StopAllMotion();
 
-                            LogMessage(
-                                "UpdateSlewTrackingStateFromCoordinates",
-                                "Stop-all-motion command sent after the GOTO target mismatch timeout.");
-                        }
-                        finally
-                        {
-                            slewTrackingState =
-                                SlewTrackingState.Stopping;
+                        slewTrackingState =
+                            SlewTrackingState.Stopping;
 
-                            slewStoppingStartedUtc =
-                                nowUtc;
+                        slewStoppingStartedUtc =
+                            nowUtc;
 
-                            lastSlewMotionUtc =
-                                nowUtc;
-                        }
+                        lastSlewMotionUtc =
+                            nowUtc;
+
+                        LogMessage(
+                            "UpdateSlewTrackingStateFromCoordinates",
+                            "Stop-all-motion command sent after the GOTO target mismatch timeout.");
 
                         throw new ASCOM.InvalidOperationException(
                             "The telescope stopped moving before reaching the requested " +
@@ -3500,20 +3488,15 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             $"within {timeSinceMoveAxisStarted.TotalSeconds:F1} seconds. " +
                             "Sending the stop-all-motion command as a safety action.");
 
-                        try
-                        {
-                            protocol.StopAllMotion();
+                        protocol.StopAllMotion();
 
-                            LogMessage(
-                                "UpdateMoveAxisStateFromCoordinates",
-                                "Stop-all-motion command sent after the " +
-                                "MoveAxis start timeout.");
-                        }
-                        finally
-                        {
-                            ChangeMoveAxisStateToStopping(
-                                nowUtc);
-                        }
+                        ChangeMoveAxisStateToStopping(
+                            nowUtc);
+
+                        LogMessage(
+                            "UpdateMoveAxisStateFromCoordinates",
+                            "Stop-all-motion command sent after the " +
+                            "MoveAxis start timeout.");
 
                         throw new ASCOM.InvalidOperationException(
                             "The MoveAxis commands were sent to the MTS-3, " +
