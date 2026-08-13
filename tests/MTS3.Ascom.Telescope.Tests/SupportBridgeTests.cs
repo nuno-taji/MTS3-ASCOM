@@ -18,12 +18,266 @@ namespace MTS3.Ascom.Telescope.Tests
         private const string SupportBridgeTypeName =
             "ASCOM.LocalServer.Support.SupportBridge";
 
+        private const string HardwareSupportStatusEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
+
         private const string StatusPipeNamePrefix =
             "ASCOM.MtsMTS3Telescope.Center.Status.v1.Session-";
 
         private const int ConnectTimeoutMilliseconds = 5000;
         private const int ReadTimeoutMilliseconds = 5000;
         private const int MaximumStatusPayloadLength = 65536;
+
+        [Fact]
+        public void StatusChanged_RaiseReachesSubscribedHandler()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            int callCount = 0;
+            Action handler = () => callCount++;
+
+            AddStatusChangedHandler(
+                reflection,
+                handler);
+
+            try
+            {
+                RaiseStatusChanged(
+                    reflection);
+
+                Assert.Equal(
+                    1,
+                    callCount);
+            }
+            finally
+            {
+                RemoveStatusChangedHandler(
+                    reflection,
+                    handler);
+            }
+        }
+
+        [Fact]
+        public void StatusChanged_UnsubscribedHandlerIsNotCalled()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            int callCount = 0;
+            Action handler = () => callCount++;
+
+            bool subscribed = false;
+
+            try
+            {
+                AddStatusChangedHandler(
+                    reflection,
+                    handler);
+
+                subscribed = true;
+
+                RemoveStatusChangedHandler(
+                    reflection,
+                    handler);
+
+                subscribed = false;
+
+                RaiseStatusChanged(
+                    reflection);
+
+                Assert.Equal(
+                    0,
+                    callCount);
+            }
+            finally
+            {
+                if (subscribed)
+                {
+                    RemoveStatusChangedHandler(
+                        reflection,
+                        handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void StatusChanged_ThrowingHandlerDoesNotEscapeRaise()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            Action handler =
+                () => throw new InvalidOperationException(
+                    "Expected test failure.");
+
+            AddStatusChangedHandler(
+                reflection,
+                handler);
+
+            try
+            {
+                Exception exception =
+                    Record.Exception(
+                        () => RaiseStatusChanged(
+                            reflection));
+
+                Assert.Null(
+                    exception);
+            }
+            finally
+            {
+                RemoveStatusChangedHandler(
+                    reflection,
+                    handler);
+            }
+        }
+
+        [Fact]
+        public void StatusChanged_ThrowingHandlerDoesNotPreventNextHandler()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            int callCount = 0;
+
+            Action throwingHandler =
+                () => throw new InvalidOperationException(
+                    "Expected test failure.");
+
+            Action succeedingHandler =
+                () => callCount++;
+
+            AddStatusChangedHandler(
+                reflection,
+                throwingHandler);
+
+            AddStatusChangedHandler(
+                reflection,
+                succeedingHandler);
+
+            try
+            {
+                RaiseStatusChanged(
+                    reflection);
+
+                Assert.Equal(
+                    1,
+                    callCount);
+            }
+            finally
+            {
+                RemoveStatusChangedHandler(
+                    reflection,
+                    succeedingHandler);
+
+                RemoveStatusChangedHandler(
+                    reflection,
+                    throwingHandler);
+            }
+        }
+
+        [Fact]
+        public void Constructor_WhenPipelineStarts_SubscribesToStatusChanged()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            object bridge =
+                CreateSupportBridge(
+                    reflection,
+                    CreatePipeName());
+
+            try
+            {
+                Assert.Equal(
+                    1,
+                    CountStatusChangedSubscriptions(
+                        reflection,
+                        bridge));
+            }
+            finally
+            {
+                DisposeSupportBridge(
+                    bridge);
+            }
+        }
+
+        [Fact]
+        public void Dispose_UnsubscribesFromStatusChanged()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            object bridge =
+                CreateSupportBridge(
+                    reflection,
+                    CreatePipeName());
+
+            try
+            {
+                Assert.Equal(
+                    1,
+                    CountStatusChangedSubscriptions(
+                        reflection,
+                        bridge));
+
+                DisposeSupportBridge(
+                    bridge);
+
+                Assert.Equal(
+                    0,
+                    CountStatusChangedSubscriptions(
+                        reflection,
+                        bridge));
+
+                DisposeSupportBridge(
+                    bridge);
+            }
+            finally
+            {
+                DisposeSupportBridge(
+                    bridge);
+            }
+        }
+
+        [Fact]
+        public void Constructor_WhenPipelineStartupFails_DoesNotSubscribe()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            using (var blocker =
+                new NamedPipeServerStream(
+                    pipeName,
+                    PipeDirection.InOut,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous))
+            {
+                object bridge =
+                    CreateSupportBridge(
+                        reflection,
+                        pipeName);
+
+                try
+                {
+                    Assert.Equal(
+                        0,
+                        CountStatusChangedSubscriptions(
+                            reflection,
+                            bridge));
+                }
+                finally
+                {
+                    DisposeSupportBridge(
+                        bridge);
+                }
+            }
+        }
 
         [Fact]
         public void DefaultPipeName_UsesCurrentWindowsSession()
@@ -428,6 +682,120 @@ namespace MTS3.Ascom.Telescope.Tests
                 bridgeType);
 
             return bridgeType!;
+        }
+
+        private static Type GetHardwareSupportStatusEventsType(
+            DriverReflection reflection)
+        {
+            Type? eventsType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportStatusEventsTypeName,
+                    false);
+
+            Assert.NotNull(
+                eventsType);
+
+            return eventsType!;
+        }
+
+        private static void AddStatusChangedHandler(
+            DriverReflection reflection,
+            Action handler)
+        {
+            GetStatusChangedAccessor(
+                reflection,
+                true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveStatusChangedHandler(
+            DriverReflection reflection,
+            Action handler)
+        {
+            GetStatusChangedAccessor(
+                reflection,
+                false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetStatusChangedAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            EventInfo? statusChanged =
+                GetHardwareSupportStatusEventsType(
+                    reflection)
+                    .GetEvent(
+                        "StatusChanged",
+                        BindingFlags.Static |
+                        BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                statusChanged);
+
+            MethodInfo? accessor =
+                add
+                    ? statusChanged!.GetAddMethod(true)
+                    : statusChanged!.GetRemoveMethod(true);
+
+            Assert.NotNull(
+                accessor);
+
+            return accessor!;
+        }
+
+        private static void RaiseStatusChanged(
+            DriverReflection reflection)
+        {
+            MethodInfo? raise =
+                GetHardwareSupportStatusEventsType(
+                    reflection)
+                    .GetMethod(
+                        "Raise",
+                        BindingFlags.Static |
+                        BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                raise);
+
+            raise!.Invoke(
+                null,
+                null);
+        }
+
+        private static int CountStatusChangedSubscriptions(
+            DriverReflection reflection,
+            object target)
+        {
+            FieldInfo? statusChanged =
+                GetHardwareSupportStatusEventsType(
+                    reflection)
+                    .GetField(
+                        "StatusChanged",
+                        BindingFlags.Static |
+                        BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                statusChanged);
+
+            Delegate? handlers =
+                statusChanged!.GetValue(null) as Delegate;
+
+            if (handlers == null)
+            {
+                return 0;
+            }
+
+            return handlers
+                .GetInvocationList()
+                .Count(handler =>
+                    ReferenceEquals(
+                        handler.Target,
+                        target));
         }
 
         private static object CreateSupportBridge(

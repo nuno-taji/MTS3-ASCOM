@@ -29,6 +29,8 @@ namespace ASCOM.LocalServer.Support
             statusProvider = provider;
             statusPublisher = publisher;
             statusTransport = transport;
+
+            SubscribeToStatusChanges();
         }
 
         internal SupportBridge(
@@ -47,10 +49,15 @@ namespace ASCOM.LocalServer.Support
             statusProvider = provider;
             statusPublisher = publisher;
             statusTransport = transport;
+
+            SubscribeToStatusChanges();
         }
 
         public void Dispose()
         {
+            HardwareSupportStatusEvents.StatusChanged -=
+                PublishCurrentStatusSafely;
+
             SafeDispose(
                 statusTransport);
 
@@ -159,6 +166,34 @@ namespace ASCOM.LocalServer.Support
 
             publisher.Publish(
                 snapshot);
+        }
+
+        private void SubscribeToStatusChanges()
+        {
+            if (statusProvider == null ||
+                statusPublisher == null ||
+                statusTransport == null)
+            {
+                return;
+            }
+
+            HardwareSupportStatusEvents.StatusChanged +=
+                PublishCurrentStatusSafely;
+        }
+
+        private void PublishCurrentStatusSafely()
+        {
+            try
+            {
+                PublishCurrentStatus(
+                    statusProvider,
+                    statusPublisher);
+            }
+            catch
+            {
+                // Support publication failure must never escape
+                // into mount operation code.
+            }
         }
 
         private static void SafeDispose(
