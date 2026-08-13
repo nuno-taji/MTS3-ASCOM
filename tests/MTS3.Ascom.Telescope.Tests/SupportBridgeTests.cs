@@ -1,7 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.IO.Pipes;
+using System.Linq;
 using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using MTS3.Ascom.Telescope.Tests.Infrastructure;
 using Xunit;
 
@@ -16,6 +22,8 @@ namespace MTS3.Ascom.Telescope.Tests
             "ASCOM.MtsMTS3Telescope.Center.Status.v1.Session-";
 
         private const int ConnectTimeoutMilliseconds = 5000;
+        private const int ReadTimeoutMilliseconds = 5000;
+        private const int MaximumStatusPayloadLength = 65536;
 
         [Fact]
         public void DefaultPipeName_UsesCurrentWindowsSession()
@@ -53,6 +61,130 @@ namespace MTS3.Ascom.Telescope.Tests
             Assert.Equal(
                 StatusPipeNamePrefix + sessionId,
                 actual);
+        }
+
+        [Fact]
+        public async Task ClientConnect_SendsCurrentCachedStatus()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            int objectCountBefore =
+                reflection.ReadServerObjectCount();
+
+            object bridge =
+                CreateSupportBridge(
+                    reflection,
+                    pipeName);
+
+            try
+            {
+                using (NamedPipeClientStream client =
+                    CreateClient(pipeName))
+                {
+                    client.Connect(
+                        ConnectTimeoutMilliseconds);
+
+                    string payload =
+                        await ReadStatusPayloadAsync(
+                            client);
+
+                    Assert.Contains(
+                        "\"version\":1",
+                        payload);
+
+                    Assert.Contains(
+                        "\"kind\":\"status\"",
+                        payload);
+
+                    DateTime capturedUtc =
+                        ExtractCapturedUtc(
+                            payload);
+
+                    Assert.Equal(
+                        DateTimeKind.Utc,
+                        capturedUtc.Kind);
+                }
+
+                Assert.Equal(
+                    objectCountBefore,
+                    reflection.ReadServerObjectCount());
+            }
+            finally
+            {
+                DisposeSupportBridge(
+                    bridge);
+            }
+
+            Assert.Equal(
+                objectCountBefore,
+                reflection.ReadServerObjectCount());
+        }
+
+        [Fact]
+        public async Task Reconnect_SendsFreshCurrentCachedStatus()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            object bridge =
+                CreateSupportBridge(
+                    reflection,
+                    pipeName);
+
+            try
+            {
+                DateTime firstCapturedUtc;
+
+                using (NamedPipeClientStream firstClient =
+                    CreateClient(pipeName))
+                {
+                    firstClient.Connect(
+                        ConnectTimeoutMilliseconds);
+
+                    string firstPayload =
+                        await ReadStatusPayloadAsync(
+                            firstClient);
+
+                    firstCapturedUtc =
+                        ExtractCapturedUtc(
+                            firstPayload);
+                }
+
+                await Task.Delay(50);
+
+                DateTime secondCapturedUtc;
+
+                using (NamedPipeClientStream secondClient =
+                    CreateClient(pipeName))
+                {
+                    secondClient.Connect(
+                        ConnectTimeoutMilliseconds);
+
+                    string secondPayload =
+                        await ReadStatusPayloadAsync(
+                            secondClient);
+
+                    secondCapturedUtc =
+                        ExtractCapturedUtc(
+                            secondPayload);
+                }
+
+                Assert.True(
+                    secondCapturedUtc > firstCapturedUtc,
+                    "Reconnect must capture a fresh current snapshot.");
+            }
+            finally
+            {
+                DisposeSupportBridge(
+                    bridge);
+            }
         }
 
         [Fact]
@@ -126,13 +258,23 @@ namespace MTS3.Ascom.Telescope.Tests
 
                 try
                 {
-                    FieldInfo transportField =
-                        GetStatusTransportField(
-                            reflection);
+                    Assert.Null(
+                        GetInstanceField(
+                            reflection,
+                            "statusProvider")
+                            .GetValue(bridge));
 
                     Assert.Null(
-                        transportField.GetValue(
-                            bridge));
+                        GetInstanceField(
+                            reflection,
+                            "statusPublisher")
+                            .GetValue(bridge));
+
+                    Assert.Null(
+                        GetInstanceField(
+                            reflection,
+                            "statusTransport")
+                            .GetValue(bridge));
 
                     Assert.Equal(
                         objectCountBefore,
@@ -218,7 +360,7 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
-        public void Bridge_OwnsOnlyNamedPipeTransport()
+        public void Bridge_OwnsOnlyStatusPipeline()
         {
             DriverReflection reflection =
                 DriverReflection.Load();
@@ -232,16 +374,46 @@ namespace MTS3.Ascom.Telescope.Tests
                     BindingFlags.Instance |
                     BindingFlags.NonPublic);
 
-            FieldInfo field =
-                Assert.Single(fields);
+            string[] actualNames =
+                fields
+                    .Select(field => field.Name)
+                    .OrderBy(name => name)
+                    .ToArray();
+
+            string[] expectedNames =
+            {
+                "statusProvider",
+                "statusPublisher",
+                "statusTransport"
+            };
+
+            Array.Sort(
+                expectedNames);
+
+            Assert.Equal(
+                expectedNames,
+                actualNames);
+
+            Assert.Equal(
+                "ASCOM.LocalServer.Support.SupportStateProvider",
+                GetInstanceField(
+                    reflection,
+                    "statusProvider")
+                    .FieldType.FullName);
+
+            Assert.Equal(
+                reflection.LatestWinsStatusPublisherType,
+                GetInstanceField(
+                    reflection,
+                    "statusPublisher")
+                    .FieldType);
 
             Assert.Equal(
                 reflection.NamedPipeStatusTransportType,
-                field.FieldType);
-
-            Assert.Equal(
-                "statusTransport",
-                field.Name);
+                GetInstanceField(
+                    reflection,
+                    "statusTransport")
+                    .FieldType);
         }
 
         private static Type GetSupportBridgeType(
@@ -290,8 +462,9 @@ namespace MTS3.Ascom.Telescope.Tests
             return bridge!;
         }
 
-        private static FieldInfo GetStatusTransportField(
-            DriverReflection reflection)
+        private static FieldInfo GetInstanceField(
+            DriverReflection reflection,
+            string fieldName)
         {
             Type bridgeType =
                 GetSupportBridgeType(
@@ -299,7 +472,7 @@ namespace MTS3.Ascom.Telescope.Tests
 
             FieldInfo? field =
                 bridgeType.GetField(
-                    "statusTransport",
+                    fieldName,
                     BindingFlags.Instance |
                     BindingFlags.NonPublic);
 
@@ -324,6 +497,108 @@ namespace MTS3.Ascom.Telescope.Tests
                 pipeName,
                 PipeDirection.InOut,
                 PipeOptions.Asynchronous);
+        }
+
+        private static async Task<string>
+            ReadStatusPayloadAsync(
+                Stream stream)
+        {
+            byte[] prefix =
+                await ReadExactlyAsync(
+                    stream,
+                    4);
+
+            int payloadLength =
+                (prefix[0] << 24) |
+                (prefix[1] << 16) |
+                (prefix[2] << 8) |
+                prefix[3];
+
+            Assert.InRange(
+                payloadLength,
+                1,
+                MaximumStatusPayloadLength);
+
+            byte[] payload =
+                await ReadExactlyAsync(
+                    stream,
+                    payloadLength);
+
+            return new UTF8Encoding(
+                false,
+                true)
+                .GetString(payload);
+        }
+
+        private static async Task<byte[]>
+            ReadExactlyAsync(
+                Stream stream,
+                int count)
+        {
+            byte[] buffer =
+                new byte[count];
+
+            int offset = 0;
+
+            while (offset < count)
+            {
+                Task<int> readTask =
+                    stream.ReadAsync(
+                        buffer,
+                        offset,
+                        count - offset);
+
+                Task completed =
+                    await Task.WhenAny(
+                        readTask,
+                        Task.Delay(
+                            ReadTimeoutMilliseconds));
+
+                Assert.Same(
+                    readTask,
+                    completed);
+
+                int read =
+                    await readTask;
+
+                Assert.True(
+                    read > 0,
+                    "Unexpected EOF while reading status frame.");
+
+                offset += read;
+            }
+
+            return buffer;
+        }
+
+        private static DateTime ExtractCapturedUtc(
+            string payload)
+        {
+            Match match =
+                Regex.Match(
+                    payload,
+                    "\"capturedUtc\":\"([^\"]+)\"",
+                    RegexOptions.CultureInvariant);
+
+            Assert.True(
+                match.Success,
+                "capturedUtc was not present in the status payload.");
+
+            DateTime capturedUtc;
+
+            bool parsed =
+                DateTime.TryParseExact(
+                    match.Groups[1].Value,
+                    "O",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out capturedUtc);
+
+            Assert.True(
+                parsed,
+                "capturedUtc was not a valid round-trip timestamp.");
+
+            return capturedUtc;
         }
 
         private static string CreatePipeName()

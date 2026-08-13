@@ -11,53 +11,75 @@ namespace ASCOM.LocalServer.Support
         private const string StatusPipeNamePrefix =
             "ASCOM.MtsMTS3Telescope.Center.Status.v1.Session-";
 
+        private readonly SupportStateProvider statusProvider;
+        private readonly LatestWinsStatusPublisher statusPublisher;
         private readonly NamedPipeStatusTransport statusTransport;
 
         internal SupportBridge()
         {
-            statusTransport =
-                TryStartDefaultStatusTransport();
+            SupportStateProvider provider;
+            LatestWinsStatusPublisher publisher;
+            NamedPipeStatusTransport transport;
+
+            TryStartDefaultStatusPipeline(
+                out provider,
+                out publisher,
+                out transport);
+
+            statusProvider = provider;
+            statusPublisher = publisher;
+            statusTransport = transport;
         }
 
         internal SupportBridge(
             string statusPipeName)
         {
-            statusTransport =
-                TryStartStatusTransport(
-                    statusPipeName);
+            SupportStateProvider provider;
+            LatestWinsStatusPublisher publisher;
+            NamedPipeStatusTransport transport;
+
+            TryStartStatusPipeline(
+                statusPipeName,
+                out provider,
+                out publisher,
+                out transport);
+
+            statusProvider = provider;
+            statusPublisher = publisher;
+            statusTransport = transport;
         }
 
         public void Dispose()
         {
-            if (statusTransport == null)
-            {
-                return;
-            }
+            SafeDispose(
+                statusTransport);
 
-            try
-            {
-                statusTransport.Dispose();
-            }
-            catch
-            {
-                // Support cleanup must never interrupt
-                // Local Server shutdown.
-            }
+            SafeDispose(
+                statusPublisher);
         }
 
-        private static NamedPipeStatusTransport
-            TryStartDefaultStatusTransport()
+        private static void
+            TryStartDefaultStatusPipeline(
+                out SupportStateProvider provider,
+                out LatestWinsStatusPublisher publisher,
+                out NamedPipeStatusTransport transport)
         {
+            provider = null;
+            publisher = null;
+            transport = null;
+
             try
             {
-                return TryStartStatusTransport(
-                    CreateDefaultStatusPipeName());
+                TryStartStatusPipeline(
+                    CreateDefaultStatusPipeName(),
+                    out provider,
+                    out publisher,
+                    out transport);
             }
             catch
             {
                 // Support startup is fail-closed for IPC,
                 // but mount startup must remain fail-open.
-                return null;
             }
         }
 
@@ -73,39 +95,88 @@ namespace ASCOM.LocalServer.Support
             }
         }
 
-        private static NamedPipeStatusTransport
-            TryStartStatusTransport(
-                string pipeName)
+        private static void
+            TryStartStatusPipeline(
+                string pipeName,
+                out SupportStateProvider provider,
+                out LatestWinsStatusPublisher publisher,
+                out NamedPipeStatusTransport transport)
         {
-            NamedPipeStatusTransport transport = null;
+            provider = null;
+            publisher = null;
+            transport = null;
+
+            SupportStateProvider candidateProvider = null;
+            LatestWinsStatusPublisher candidatePublisher = null;
+            NamedPipeStatusTransport candidateTransport = null;
 
             try
             {
-                transport =
+                candidateProvider =
+                    new SupportStateProvider();
+
+                candidateTransport =
                     new NamedPipeStatusTransport(
-                        pipeName);
+                        pipeName,
+                        () => PublishCurrentStatus(
+                            candidateProvider,
+                            candidatePublisher));
 
-                transport.Start();
+                candidatePublisher =
+                    new LatestWinsStatusPublisher(
+                        candidateTransport.SendStatusAsync);
 
-                return transport;
+                candidateTransport.Start();
+
+                provider = candidateProvider;
+                publisher = candidatePublisher;
+                transport = candidateTransport;
             }
             catch
             {
-                if (transport != null)
-                {
-                    try
-                    {
-                        transport.Dispose();
-                    }
-                    catch
-                    {
-                        // Partial support startup cleanup
-                        // is best effort.
-                    }
-                }
+                SafeDispose(
+                    candidateTransport);
 
-                // Disable only the support endpoint.
-                return null;
+                SafeDispose(
+                    candidatePublisher);
+
+                // Disable only the support status pipeline.
+            }
+        }
+
+        private static void PublishCurrentStatus(
+            SupportStateProvider provider,
+            LatestWinsStatusPublisher publisher)
+        {
+            if (provider == null ||
+                publisher == null)
+            {
+                return;
+            }
+
+            StatusSnapshot snapshot =
+                provider.CaptureStatus();
+
+            publisher.Publish(
+                snapshot);
+        }
+
+        private static void SafeDispose(
+            IDisposable disposable)
+        {
+            if (disposable == null)
+            {
+                return;
+            }
+
+            try
+            {
+                disposable.Dispose();
+            }
+            catch
+            {
+                // Support cleanup must never interrupt
+                // Local Server shutdown or mount startup.
             }
         }
     }
