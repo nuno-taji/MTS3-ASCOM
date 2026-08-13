@@ -101,6 +101,7 @@
 		<Reference Include="ASCOM.Utilities.Video, Version=6.1.0.0, Culture=neutral, PublicKeyToken=565de7938946fba7, processorArchitecture=MSIL" />
 
 		<Reference Include="System" />
+		<Reference Include="System.Core" />
 		<Reference Include="System.Drawing" />
 		<Reference Include="System.Runtime.Serialization" />
 		<Reference Include="System.Windows.Forms" />
@@ -123,6 +124,7 @@
 		<Compile Include="SharedResources.cs" />
 
 		<Compile Include="Support\LatestWinsStatusPublisher.cs" />
+		<Compile Include="Support\NamedPipeStatusTransport.cs" />
 
 		<Compile Include="Support\StatusSnapshot.cs" />
 

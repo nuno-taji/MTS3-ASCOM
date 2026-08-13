@@ -76,6 +76,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             "ASCOM.LocalServer.Support.StatusWireMessage";
         private const string StatusWireCodecTypeName =
             "ASCOM.LocalServer.Support.StatusWireCodec";
+        private const string NamedPipeStatusTransportTypeName =
+            "ASCOM.LocalServer.Support.NamedPipeStatusTransport";
         private const string TelescopeAxesAssemblyName = "ASCOM.DeviceInterfaces";
         private const string TelescopeAxesTypeName =
             "ASCOM.DeviceInterface.TelescopeAxes";
@@ -104,7 +106,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             Type statusSnapshotType,
             Type latestWinsStatusPublisherType,
             Type statusWireMessageType,
-            Type statusWireCodecType)
+            Type statusWireCodecType,
+            Type namedPipeStatusTransportType)
         {
             DriverAssembly = driverAssembly;
             TelescopeType = telescopeType;
@@ -115,6 +118,7 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             LatestWinsStatusPublisherType = latestWinsStatusPublisherType;
             StatusWireMessageType = statusWireMessageType;
             StatusWireCodecType = statusWireCodecType;
+            NamedPipeStatusTransportType = namedPipeStatusTransportType;
         }
 
         internal Assembly DriverAssembly { get; }
@@ -135,6 +139,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
 
         private Type StatusWireCodecType { get; }
 
+        internal Type NamedPipeStatusTransportType { get; }
+
         internal static DriverReflection Load()
         {
             Assembly driverAssembly =
@@ -150,7 +156,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
                 RequireType(driverAssembly, StatusSnapshotTypeName),
                 RequireType(driverAssembly, LatestWinsStatusPublisherTypeName),
                 RequireType(driverAssembly, StatusWireMessageTypeName),
-                RequireType(driverAssembly, StatusWireCodecTypeName));
+                RequireType(driverAssembly, StatusWireCodecTypeName),
+                RequireType(driverAssembly, NamedPipeStatusTransportTypeName));
         }
 
         internal IReadOnlyList<Assembly> LoadAscomDependencies()
@@ -643,6 +650,104 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             }
         }
 
+        internal object CreateNamedPipeStatusTransport(
+            string pipeName,
+            Action? clientConnected = null,
+            Action<Exception>? reportFailure = null)
+        {
+            ConstructorInfo constructor =
+                NamedPipeStatusTransportType.GetConstructor(
+                    InstanceMemberFlags,
+                    null,
+                    new[]
+                    {
+                        typeof(string),
+                        typeof(Action),
+                        typeof(Action<Exception>)
+                    },
+                    null);
+
+            if (constructor == null)
+            {
+                throw new XunitException(
+                    $"Required constructor on " +
+                    $"'{NamedPipeStatusTransportType.FullName}' was not found.");
+            }
+
+            try
+            {
+                object transport = constructor.Invoke(
+                    new object?[]
+                    {
+                        pipeName,
+                        clientConnected,
+                        reportFailure
+                    });
+
+                if (!NamedPipeStatusTransportType.IsInstanceOfType(transport))
+                {
+                    throw new XunitException(
+                        $"Constructor did not return " +
+                        $"'{NamedPipeStatusTransportType.FullName}'.");
+                }
+
+                return transport;
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
+
+        internal void StartNamedPipeStatusTransport(
+            object transport)
+        {
+            InvokeNamedPipeStatusTransportMethod(
+                transport,
+                "Start",
+                Type.EmptyTypes);
+        }
+
+        internal async Task SendNamedPipeStatusAsync(
+            object transport,
+            object snapshot)
+        {
+            if (!StatusSnapshotType.IsInstanceOfType(snapshot))
+            {
+                throw new XunitException(
+                    $"Expected an instance of '{StatusSnapshotType.FullName}'.");
+            }
+
+            object taskValue = ReadValue<object>(
+                InvokeNamedPipeStatusTransportMethod(
+                    transport,
+                    "SendStatusAsync",
+                    new[] { StatusSnapshotType },
+                    snapshot),
+                "return value from " +
+                "NamedPipeStatusTransport.SendStatusAsync");
+
+            await ((Task)taskValue)
+                .ConfigureAwait(false);
+        }
+
+        internal void DisposeNamedPipeStatusTransport(
+            object transport)
+        {
+            if (!NamedPipeStatusTransportType.IsInstanceOfType(transport))
+            {
+                throw new XunitException(
+                    $"Expected an instance of " +
+                    $"'{NamedPipeStatusTransportType.FullName}'.");
+            }
+
+            ((IDisposable)transport).Dispose();
+        }
         internal void InjectProtocol(Lx200Protocol protocol)
         {
             WriteHardwareField(
@@ -848,6 +953,40 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             }
         }
 
+        private object InvokeNamedPipeStatusTransportMethod(
+            object transport,
+            string methodName,
+            Type[] parameterTypes,
+            params object[] arguments)
+        {
+            if (!NamedPipeStatusTransportType.IsInstanceOfType(transport))
+            {
+                throw new XunitException(
+                    $"Expected an instance of " +
+                    $"'{NamedPipeStatusTransportType.FullName}'.");
+            }
+
+            MethodInfo method = RequireInstanceMethod(
+                NamedPipeStatusTransportType,
+                methodName,
+                parameterTypes);
+
+            try
+            {
+                return method.Invoke(
+                    transport,
+                    arguments);
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
         private object? InvokeStatusWireCodecMethod(
             string methodName,
             Type[] parameterTypes,
