@@ -691,18 +691,31 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// <param name="newState">New state: Connected or Disconnected</param>
         public static void SetConnected(Guid uniqueId, bool newState)
         {
-            lock (connectionLock)
-            {
-                if (newState)
-                {
-                    if (uniqueIds.Contains(uniqueId))
-                    {
-                        LogMessage(
-                            "SetConnected",
-                            "Ignoring connect request because this driver instance is already connected.");
+            bool raiseSupportStatusChanged = false;
 
-                        return;
-                    }
+            try
+            {
+                lock (connectionLock)
+                {
+                    int previousUniqueIdCount = uniqueIds.Count;
+                    bool previousConnectedState = connectedState;
+                    SlewTrackingState previousSlewTrackingState =
+                        slewTrackingState;
+                    MoveAxisState previousMoveAxisState =
+                        moveAxisState;
+
+                    try
+                    {
+                        if (newState)
+                        {
+                            if (uniqueIds.Contains(uniqueId))
+                            {
+                                LogMessage(
+                                    "SetConnected",
+                                    "Ignoring connect request because this driver instance is already connected.");
+
+                                return;
+                            }
 
                     if (uniqueIds.Count == 0)
                     {
@@ -787,17 +800,17 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     LogMessage(
                         "SetConnected",
                         $"Unique id {uniqueId} added to the connection list.");
-                }
-                else
-                {
-                    if (!uniqueIds.Contains(uniqueId))
-                    {
-                        LogMessage(
-                            "SetConnected",
-                            "Ignoring disconnect request because this driver instance is already disconnected.");
+                        }
+                        else
+                        {
+                            if (!uniqueIds.Contains(uniqueId))
+                            {
+                                LogMessage(
+                                    "SetConnected",
+                                    "Ignoring disconnect request because this driver instance is already disconnected.");
 
-                        return;
-                    }
+                                return;
+                            }
 
                     if (uniqueIds.Count > 1 &&
                         IsMoveAxisOwnedBy(uniqueId))
@@ -855,11 +868,28 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             "SetConnected",
                             "Other ASCOM clients remain connected, so the hardware connection stays open.");
                     }
-                }
+                        }
 
-                LogMessage(
-                    "SetConnected",
-                    $"Connected ASCOM client count: {uniqueIds.Count}");
+                        LogMessage(
+                            "SetConnected",
+                            $"Connected ASCOM client count: {uniqueIds.Count}");
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousUniqueIdCount != uniqueIds.Count ||
+                            previousConnectedState != connectedState ||
+                            previousSlewTrackingState != slewTrackingState ||
+                            previousMoveAxisState != moveAxisState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
         }
 
