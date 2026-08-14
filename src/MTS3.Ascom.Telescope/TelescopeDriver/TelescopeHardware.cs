@@ -976,9 +976,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static void AbortSlew()
         {
-            lock (connectionLock)
+            bool raiseSupportStatusChanged = false;
+
+            try
             {
-                CheckConnected("AbortSlew");
+                lock (connectionLock)
+                {
+                    SlewTrackingState previousSlewTrackingState =
+                        slewTrackingState;
+                    MoveAxisState previousMoveAxisState =
+                        moveAxisState;
+
+                    try
+                    {
+                        CheckConnected("AbortSlew");
 
                 DateTime nowUtc =
                     DateTime.UtcNow;
@@ -1105,11 +1116,26 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         nowUtc);
                 }
 
-                LogMessage(
-                    "AbortSlew",
-                    "Stop-all-motion command sent successfully. " +
-                    $"GOTO state: {slewTrackingState}, " +
-                    $"MoveAxis state: {moveAxisState}.");
+                        LogMessage(
+                            "AbortSlew",
+                            "Stop-all-motion command sent successfully. " +
+                            $"GOTO state: {slewTrackingState}, " +
+                            $"MoveAxis state: {moveAxisState}.");
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousSlewTrackingState != slewTrackingState ||
+                            previousMoveAxisState != moveAxisState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
         }
         /// <summary>
