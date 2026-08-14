@@ -1,0 +1,518 @@
+using System;
+using System.Reflection;
+using System.Threading;
+using MTS3.Ascom.Telescope.Tests.Infrastructure;
+using MTS3.Core.Protocol;
+using Xunit;
+
+namespace MTS3.Ascom.Telescope.Tests
+{
+    public sealed class GotoStartStatusEventTests
+    {
+        private const double TargetRightAscension = 13.0;
+        private const double TargetDeclination = 20.0;
+
+        private const string HardwareSupportStatusEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
+
+        [Fact]
+        public void SlewToCoordinatesAsync_SuccessfulStart_RaisesOnceOutsideLock()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueCoordinateStart(context.Fake, "0");
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int callCount = 0;
+                bool lockHeld = true;
+                string? observedState = null;
+                Action handler = () =>
+                {
+                    callCount++;
+                    lockHeld = Monitor.IsEntered(connectionLock);
+                    observedState = context.Scope.SlewTrackingStateName;
+                };
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    InvokeSlewToCoordinatesAsync(context.Reflection);
+
+                    Assert.Equal(1, callCount);
+                    Assert.False(lockHeld);
+                    Assert.Equal("Starting", observedState);
+                    Assert.Equal("Starting", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void SlewToTargetAsync_SuccessfulStart_RaisesOnce()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueStoredTargetRead(context.Fake);
+                EnqueueCoordinateStart(context.Fake, "0");
+
+                int callCount = 0;
+                string? observedState = null;
+                Action handler = () =>
+                {
+                    callCount++;
+                    observedState = context.Scope.SlewTrackingStateName;
+                };
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    InvokeSlewToTargetAsync(context.Reflection);
+
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Starting", observedState);
+                    Assert.Equal("Starting", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void SlewToCoordinates_SuccessfulStart_NotifiesBeforeWaitCompletes()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueCoordinateStart(context.Fake, "0");
+
+                int callCount = 0;
+                string? observedState = null;
+                Action handler = () =>
+                {
+                    callCount++;
+                    observedState = context.Scope.SlewTrackingStateName;
+                    PrepareSynchronousCompletion(context);
+                };
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    InvokeSlewToCoordinates(context.Reflection);
+
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Starting", observedState);
+                    Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void SlewToTarget_SuccessfulStart_NotifiesBeforeWaitCompletes()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueStoredTargetRead(context.Fake);
+                EnqueueCoordinateStart(context.Fake, "0");
+
+                int callCount = 0;
+                string? observedState = null;
+                Action handler = () =>
+                {
+                    callCount++;
+                    observedState = context.Scope.SlewTrackingStateName;
+                    PrepareSynchronousCompletion(context);
+                };
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    InvokeSlewToTarget(context.Reflection);
+
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Starting", observedState);
+                    Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void StartSlewFailure_WhenSafetyStopSucceeds_RaisesFinalStoppingStateOnce()
+        {
+            using (var context = new DriverTestContext())
+            {
+                var expected = new InvalidOperationException(
+                    "scripted GOTO start failure");
+
+                EnqueueCoordinateStartPrefix(context.Fake);
+                context.Fake.EnqueueException(
+                    TransportOperationKind.SendAndReadSingleCharacterOrTerminated,
+                    Lx200Commands.StartSlew,
+                    expected);
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    Lx200Commands.StopAllMotion);
+
+                int callCount = 0;
+                string? observedState = null;
+                Action handler = () =>
+                {
+                    callCount++;
+                    observedState = context.Scope.SlewTrackingStateName;
+                };
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    Exception actual = Record.Exception(
+                        () => InvokeSlewToCoordinatesAsync(context.Reflection));
+
+                    Assert.Same(expected, actual);
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Stopping", observedState);
+                    Assert.Equal("Stopping", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void StartSlewFailure_WhenSafetyStopFails_RaisesFinalStartingStateOnce()
+        {
+            using (var context = new DriverTestContext())
+            {
+                var expected = new InvalidOperationException(
+                    "scripted GOTO start failure");
+
+                var stopFailure = new InvalidOperationException(
+                    "scripted GOTO safety stop failure");
+
+                EnqueueCoordinateStartPrefix(context.Fake);
+                context.Fake.EnqueueException(
+                    TransportOperationKind.SendAndReadSingleCharacterOrTerminated,
+                    Lx200Commands.StartSlew,
+                    expected);
+                context.Fake.EnqueueException(
+                    TransportOperationKind.Send,
+                    Lx200Commands.StopAllMotion,
+                    stopFailure);
+
+                int callCount = 0;
+                string? observedState = null;
+                Action handler = () =>
+                {
+                    callCount++;
+                    observedState = context.Scope.SlewTrackingStateName;
+                };
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    Exception actual = Record.Exception(
+                        () => InvokeSlewToCoordinatesAsync(context.Reflection));
+
+                    Assert.Same(expected, actual);
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Starting", observedState);
+                    Assert.Equal("Starting", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void KnownStartRejection_WhenStateRemainsIdle_DoesNotRaise()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueCoordinateStart(context.Fake, "1#");
+
+                int callCount = 0;
+                Action handler = () => callCount++;
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    Exception actual = Record.Exception(
+                        () => InvokeSlewToCoordinatesAsync(context.Reflection));
+
+                    Assert.NotNull(actual);
+                    Assert.Equal(0, callCount);
+                    Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void BaselineReadFailure_BeforeStateMutation_DoesNotRaise()
+        {
+            using (var context = new DriverTestContext())
+            {
+                var expected = new InvalidOperationException(
+                    "scripted GOTO baseline read failure");
+
+                EnqueueTargetSetup(context.Fake);
+                context.Fake.EnqueueException(
+                    TransportOperationKind.SendAndReadTerminated,
+                    Lx200Commands.GetRightAscension,
+                    expected);
+
+                int callCount = 0;
+                Action handler = () => callCount++;
+
+                AddStatusChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    Exception actual = Record.Exception(
+                        () => InvokeSlewToCoordinatesAsync(context.Reflection));
+
+                    Assert.Same(expected, actual);
+                    Assert.Equal(0, callCount);
+                    Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        private static void InvokeSlewToCoordinates(
+            DriverReflection reflection)
+        {
+            reflection.InvokeHardwareMethod(
+                "SlewToCoordinates",
+                new[] { typeof(double), typeof(double) },
+                TargetRightAscension,
+                TargetDeclination);
+        }
+
+        private static void InvokeSlewToCoordinatesAsync(
+            DriverReflection reflection)
+        {
+            reflection.InvokeHardwareMethod(
+                "SlewToCoordinatesAsync",
+                new[] { typeof(double), typeof(double) },
+                TargetRightAscension,
+                TargetDeclination);
+        }
+
+        private static void InvokeSlewToTarget(
+            DriverReflection reflection)
+        {
+            reflection.InvokeHardwareMethod(
+                "SlewToTarget",
+                Type.EmptyTypes);
+        }
+
+        private static void InvokeSlewToTargetAsync(
+            DriverReflection reflection)
+        {
+            reflection.InvokeHardwareMethod(
+                "SlewToTargetAsync",
+                Type.EmptyTypes);
+        }
+
+        private static void EnqueueStoredTargetRead(
+            ScriptedMountTransport fake)
+        {
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadTerminated,
+                Lx200Commands.GetTargetRightAscension,
+                "13:00:00");
+
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadTerminated,
+                Lx200Commands.GetTargetDeclination,
+                "+20*00:00");
+        }
+
+        private static void EnqueueCoordinateStart(
+            ScriptedMountTransport fake,
+            string startResult)
+        {
+            EnqueueCoordinateStartPrefix(fake);
+
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadSingleCharacterOrTerminated,
+                Lx200Commands.StartSlew,
+                startResult);
+        }
+
+        private static void EnqueueCoordinateStartPrefix(
+            ScriptedMountTransport fake)
+        {
+            EnqueueTargetSetup(fake);
+
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadTerminated,
+                Lx200Commands.GetRightAscension,
+                "12:00:00");
+
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadTerminated,
+                Lx200Commands.GetDeclination,
+                "+10*00:00");
+        }
+
+        private static void EnqueueTargetSetup(
+            ScriptedMountTransport fake)
+        {
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadSingleCharacter,
+                Lx200Commands.SetTargetRightAscension(TargetRightAscension),
+                '1');
+
+            fake.EnqueueResult(
+                TransportOperationKind.SendAndReadSingleCharacter,
+                Lx200Commands.SetTargetDeclination(TargetDeclination),
+                '1');
+        }
+
+        private static void PrepareSynchronousCompletion(
+            DriverTestContext context)
+        {
+            context.Scope.WriteSlewTrackingState("Settling");
+            context.Scope.WriteHardwareField(
+                TelescopeHardwareMembers.HasPreviousSlewCoordinates,
+                true);
+            context.Scope.WriteHardwareField(
+                TelescopeHardwareMembers.PreviousSlewRightAscension,
+                TargetRightAscension);
+            context.Scope.WriteHardwareField(
+                TelescopeHardwareMembers.PreviousSlewDeclination,
+                TargetDeclination);
+            context.Scope.WriteHardwareField(
+                TelescopeHardwareMembers.LastSlewMotionUtc,
+                DateTime.UtcNow - TimeSpan.FromSeconds(3.0));
+
+            context.Fake.EnqueueResult(
+                TransportOperationKind.SendAndReadTerminated,
+                Lx200Commands.GetRightAscension,
+                "13:00:00");
+
+            context.Fake.EnqueueResult(
+                TransportOperationKind.SendAndReadTerminated,
+                Lx200Commands.GetDeclination,
+                "+20*00:00");
+        }
+
+        private static void AddStatusChangedHandler(
+            DriverReflection reflection,
+            Action handler)
+        {
+            GetStatusChangedAccessor(
+                reflection,
+                true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveStatusChangedHandler(
+            DriverReflection reflection,
+            Action handler)
+        {
+            GetStatusChangedAccessor(
+                reflection,
+                false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetStatusChangedAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType = reflection.DriverAssembly.GetType(
+                HardwareSupportStatusEventsTypeName,
+                true);
+
+            EventInfo statusChanged = eventType.GetEvent(
+                "StatusChanged",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(statusChanged);
+
+            MethodInfo accessor =
+                add
+                    ? statusChanged.GetAddMethod(true)
+                    : statusChanged.GetRemoveMethod(true);
+
+            Assert.NotNull(accessor);
+
+            return accessor;
+        }
+
+        private sealed class DriverTestContext : IDisposable
+        {
+            internal DriverTestContext()
+            {
+                Reflection = DriverReflection.Load();
+                Scope = TelescopeHardwareStateScope.Create(Reflection);
+                Fake = new ScriptedMountTransport();
+
+                var protocol = new Lx200Protocol(Fake);
+
+                Fake.EnqueueResult(
+                    TransportOperationKind.Connect,
+                    null);
+
+                protocol.Connect();
+                Scope.InjectProtocol(protocol);
+                Scope.SetFakeConnectedState(true);
+            }
+
+            internal DriverReflection Reflection { get; }
+
+            internal TelescopeHardwareStateScope Scope { get; }
+
+            internal ScriptedMountTransport Fake { get; }
+
+            public void Dispose()
+            {
+                try
+                {
+                    Scope.Dispose();
+                }
+                finally
+                {
+                    Fake.Dispose();
+                }
+            }
+        }
+    }
+}

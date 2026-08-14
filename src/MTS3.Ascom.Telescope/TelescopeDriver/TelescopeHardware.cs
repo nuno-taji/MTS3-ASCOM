@@ -2292,10 +2292,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double Declination)
         {
             bool slewStarted;
+            bool raiseSupportStatusChanged = false;
 
-            lock (connectionLock)
+            try
             {
-                CheckConnected("SlewToCoordinates");
+                lock (connectionLock)
+                {
+                    SlewTrackingState previousSlewTrackingState =
+                        slewTrackingState;
+
+                    try
+                    {
+                        CheckConnected("SlewToCoordinates");
 
                 // Keep the equatorial GOTO implementation inaccessible until
                 // synchronous and asynchronous slewing, state monitoring and
@@ -2311,11 +2319,25 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         "SlewToCoordinates");
                 }
 
-                slewStarted =
-                    StartEquatorialSlewToCoordinates(
-                        RightAscension,
-                        Declination,
-                        "SlewToCoordinates");
+                        slewStarted =
+                            StartEquatorialSlewToCoordinates(
+                                RightAscension,
+                                Declination,
+                                "SlewToCoordinates");
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousSlewTrackingState != slewTrackingState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
 
             // Do not hold connectionLock while waiting. This allows the STA
@@ -2339,9 +2361,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double RightAscension,
             double Declination)
         {
-            lock (connectionLock)
+            bool raiseSupportStatusChanged = false;
+
+            try
             {
-                CheckConnected("SlewToCoordinatesAsync");
+                lock (connectionLock)
+                {
+                    SlewTrackingState previousSlewTrackingState =
+                        slewTrackingState;
+
+                    try
+                    {
+                        CheckConnected("SlewToCoordinatesAsync");
 
                 // Keep the equatorial GOTO implementation inaccessible until
                 // synchronous and asynchronous slewing, state monitoring and
@@ -2357,10 +2388,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         "SlewToCoordinatesAsync");
                 }
 
-                StartEquatorialSlewToCoordinates(
-                    RightAscension,
-                    Declination,
-                    "SlewToCoordinatesAsync");
+                        StartEquatorialSlewToCoordinates(
+                            RightAscension,
+                            Declination,
+                            "SlewToCoordinatesAsync");
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousSlewTrackingState != slewTrackingState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
         }
 
@@ -2489,10 +2534,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal static void SlewToTarget()
         {
             bool slewStarted;
+            bool raiseSupportStatusChanged = false;
 
-            lock (connectionLock)
+            try
             {
-                CheckConnected("SlewToTarget");
+                lock (connectionLock)
+                {
+                    SlewTrackingState previousSlewTrackingState =
+                        slewTrackingState;
+
+                    try
+                    {
+                        CheckConnected("SlewToTarget");
 
                 // Keep the equatorial GOTO implementation inaccessible until
                 // synchronous and asynchronous slewing, state monitoring and
@@ -2526,11 +2579,25 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     $"RA: {targetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
                     $"Dec: {targetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
 
-                slewStarted =
-                    StartEquatorialSlewToCoordinates(
-                        targetRightAscension,
-                        targetDeclination,
-                        "SlewToTarget");
+                        slewStarted =
+                            StartEquatorialSlewToCoordinates(
+                                targetRightAscension,
+                                targetDeclination,
+                                "SlewToTarget");
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousSlewTrackingState != slewTrackingState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
 
             // Do not hold connectionLock while waiting. This allows the STA
@@ -2553,9 +2620,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             Justification = "internal static method name used for many years.")]
         internal static void SlewToTargetAsync()
         {
-            lock (connectionLock)
+            bool raiseSupportStatusChanged = false;
+
+            try
             {
-                CheckConnected("SlewToTargetAsync");
+                lock (connectionLock)
+                {
+                    SlewTrackingState previousSlewTrackingState =
+                        slewTrackingState;
+
+                    try
+                    {
+                        CheckConnected("SlewToTargetAsync");
 
                 // Keep the equatorial GOTO implementation inaccessible until
                 // synchronous and asynchronous slewing, state monitoring and
@@ -2589,10 +2665,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     $"RA: {targetRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
                     $"Dec: {targetDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
 
-                StartEquatorialSlewToCoordinates(
-                    targetRightAscension,
-                    targetDeclination,
-                    "SlewToTargetAsync");
+                        StartEquatorialSlewToCoordinates(
+                            targetRightAscension,
+                            targetDeclination,
+                            "SlewToTargetAsync");
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousSlewTrackingState != slewTrackingState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
         }
         /// <summary>
