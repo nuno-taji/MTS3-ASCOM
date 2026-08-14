@@ -1634,9 +1634,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             TelescopeAxes Axis,
             double Rate)
         {
-            lock (connectionLock)
+            bool raiseSupportStatusChanged = false;
+
+            try
             {
-                CheckConnected("MoveAxis");
+                lock (connectionLock)
+                {
+                    MoveAxisState previousMoveAxisState =
+                        moveAxisState;
+
+                    try
+                    {
+                        CheckConnected("MoveAxis");
 
                 MoveAxisAxis requestedAxis;
 
@@ -1903,9 +1912,23 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         return;
                     }
 
-                    default:
-                        throw new System.InvalidOperationException(
-                            $"Unknown MoveAxis request decision: {decision}.");
+                        default:
+                            throw new System.InvalidOperationException(
+                                $"Unknown MoveAxis request decision: {decision}.");
+                    }
+                    }
+                    finally
+                    {
+                        raiseSupportStatusChanged =
+                            previousMoveAxisState != moveAxisState;
+                    }
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
                 }
             }
         }
