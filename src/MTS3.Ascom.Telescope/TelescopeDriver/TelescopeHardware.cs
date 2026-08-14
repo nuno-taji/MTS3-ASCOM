@@ -305,26 +305,41 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         public static void SetupDialog()
         {
-            // Don't permit the setup dialogue if already connected
-            if (IsConnected)
-            {
-                MessageBox.Show(
-                    "The MTS-3 driver is already in use by another application.\r\n\r\n" +
-                    "Multiple applications can share the connection, so you can connect this application normally.\r\n\r\n" +
-                    "Driver settings, including the COM port, cannot be changed until all applications are disconnected.",
-                    "MTS-3 Telescope Driver",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
+            string previousComPort = comPort;
 
-                return;
-            }
-
-            using (SetupDialogForm F = new SetupDialogForm(tl))
+            try
             {
-                var result = F.ShowDialog();
-                if (result == DialogResult.OK)
+                // Don't permit the setup dialogue if already connected
+                if (IsConnected)
                 {
-                    WriteProfile(); // Persist device configuration values to the ASCOM Profile store
+                    MessageBox.Show(
+                        "The MTS-3 driver is already in use by another application.\r\n\r\n" +
+                        "Multiple applications can share the connection, so you can connect this application normally.\r\n\r\n" +
+                        "Driver settings, including the COM port, cannot be changed until all applications are disconnected.",
+                        "MTS-3 Telescope Driver",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+
+                    return;
+                }
+
+                using (SetupDialogForm F = new SetupDialogForm(tl))
+                {
+                    var result = F.ShowDialog();
+                    if (result == DialogResult.OK)
+                    {
+                        WriteProfile(); // Persist device configuration values to the ASCOM Profile store
+                    }
+                }
+            }
+            finally
+            {
+                if (!string.Equals(
+                        previousComPort,
+                        comPort,
+                        StringComparison.Ordinal))
+                {
+                    HardwareSupportStatusEvents.Raise();
                 }
             }
         }
