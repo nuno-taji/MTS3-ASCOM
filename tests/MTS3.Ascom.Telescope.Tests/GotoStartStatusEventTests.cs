@@ -95,12 +95,21 @@ namespace MTS3.Ascom.Telescope.Tests
                 EnqueueCoordinateStart(context.Fake, "0");
 
                 int callCount = 0;
-                string? observedState = null;
+                string? observedStartState = null;
+                string? observedCompletionState = null;
                 Action handler = () =>
                 {
                     callCount++;
-                    observedState = context.Scope.SlewTrackingStateName;
-                    PrepareSynchronousCompletion(context);
+
+                    if (callCount == 1)
+                    {
+                        observedStartState = context.Scope.SlewTrackingStateName;
+                        PrepareSynchronousCompletion(context);
+                    }
+                    else if (callCount == 2)
+                    {
+                        observedCompletionState = context.Scope.SlewTrackingStateName;
+                    }
                 };
 
                 AddStatusChangedHandler(context.Reflection, handler);
@@ -109,8 +118,9 @@ namespace MTS3.Ascom.Telescope.Tests
                 {
                     InvokeSlewToCoordinates(context.Reflection);
 
-                    Assert.Equal(1, callCount);
-                    Assert.Equal("Starting", observedState);
+                    Assert.Equal(2, callCount);
+                    Assert.Equal("Starting", observedStartState);
+                    Assert.Equal("Idle", observedCompletionState);
                     Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
                 }
                 finally
@@ -129,12 +139,21 @@ namespace MTS3.Ascom.Telescope.Tests
                 EnqueueCoordinateStart(context.Fake, "0");
 
                 int callCount = 0;
-                string? observedState = null;
+                string? observedStartState = null;
+                string? observedCompletionState = null;
                 Action handler = () =>
                 {
                     callCount++;
-                    observedState = context.Scope.SlewTrackingStateName;
-                    PrepareSynchronousCompletion(context);
+
+                    if (callCount == 1)
+                    {
+                        observedStartState = context.Scope.SlewTrackingStateName;
+                        PrepareSynchronousCompletion(context);
+                    }
+                    else if (callCount == 2)
+                    {
+                        observedCompletionState = context.Scope.SlewTrackingStateName;
+                    }
                 };
 
                 AddStatusChangedHandler(context.Reflection, handler);
@@ -143,8 +162,9 @@ namespace MTS3.Ascom.Telescope.Tests
                 {
                     InvokeSlewToTarget(context.Reflection);
 
-                    Assert.Equal(1, callCount);
-                    Assert.Equal("Starting", observedState);
+                    Assert.Equal(2, callCount);
+                    Assert.Equal("Starting", observedStartState);
+                    Assert.Equal("Idle", observedCompletionState);
                     Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
                 }
                 finally

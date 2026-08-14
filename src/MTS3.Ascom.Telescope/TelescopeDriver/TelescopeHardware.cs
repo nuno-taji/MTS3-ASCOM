@@ -2693,56 +2693,83 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                lock (connectionLock)
+                bool raiseSupportStatusChanged = false;
+
+                try
                 {
-                    CheckConnected("Slewing Get");
-
-                    if (slewTrackingState == SlewTrackingState.Idle &&
-                        moveAxisState == MoveAxisState.Idle)
+                    lock (connectionLock)
                     {
-                        LogMessage(
-                            "Slewing Get",
-                            "GOTO state: Idle, MoveAxis state: Idle, Slewing: False");
+                        SlewTrackingState previousSlewTrackingState =
+                            slewTrackingState;
 
-                        return false;
+                        MoveAxisState previousMoveAxisState =
+                            moveAxisState;
+
+                        try
+                        {
+                            CheckConnected("Slewing Get");
+
+                            if (slewTrackingState == SlewTrackingState.Idle &&
+                                moveAxisState == MoveAxisState.Idle)
+                            {
+                                LogMessage(
+                                    "Slewing Get",
+                                    "GOTO state: Idle, MoveAxis state: Idle, Slewing: False");
+
+                                return false;
+                            }
+
+                            double currentRightAscension =
+                                protocol.GetRightAscensionHours();
+
+                            double currentDeclination =
+                                protocol.GetDeclinationDegrees();
+
+                            DateTime nowUtc =
+                                DateTime.UtcNow;
+
+                            bool gotoSlewing =
+                                slewTrackingState != SlewTrackingState.Idle &&
+                                UpdateSlewTrackingStateFromCoordinates(
+                                    currentRightAscension,
+                                    currentDeclination,
+                                    nowUtc);
+
+                            bool moveAxisSlewing =
+                                moveAxisState != MoveAxisState.Idle &&
+                                UpdateMoveAxisStateFromCoordinates(
+                                    currentRightAscension,
+                                    currentDeclination,
+                                    nowUtc);
+
+                            bool slewing =
+                                gotoSlewing ||
+                                moveAxisSlewing;
+
+                            LogMessage(
+                                "Slewing Get",
+                                $"GOTO state: {slewTrackingState}, " +
+                                $"MoveAxis state: {moveAxisState}, " +
+                                $"Slewing: {slewing}, " +
+                                $"RA: {currentRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
+                                $"Dec: {currentDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
+
+                            return slewing;
+                        }
+                        finally
+                        {
+                            raiseSupportStatusChanged =
+                                previousSlewTrackingState != slewTrackingState ||
+                                previousMoveAxisState != moveAxisState;
+                        }
                     }
-
-                    double currentRightAscension =
-                        protocol.GetRightAscensionHours();
-
-                    double currentDeclination =
-                        protocol.GetDeclinationDegrees();
-
-                    DateTime nowUtc =
-                        DateTime.UtcNow;
-
-                    bool gotoSlewing =
-                        slewTrackingState != SlewTrackingState.Idle &&
-                        UpdateSlewTrackingStateFromCoordinates(
-                            currentRightAscension,
-                            currentDeclination,
-                            nowUtc);
-
-                    bool moveAxisSlewing =
-                        moveAxisState != MoveAxisState.Idle &&
-                        UpdateMoveAxisStateFromCoordinates(
-                            currentRightAscension,
-                            currentDeclination,
-                            nowUtc);
-
-                    bool slewing =
-                        gotoSlewing ||
-                        moveAxisSlewing;
-
-                    LogMessage(
-                        "Slewing Get",
-                        $"GOTO state: {slewTrackingState}, " +
-                        $"MoveAxis state: {moveAxisState}, " +
-                        $"Slewing: {slewing}, " +
-                        $"RA: {currentRightAscension.ToString("R", CultureInfo.InvariantCulture)} hours, " +
-                        $"Dec: {currentDeclination.ToString("R", CultureInfo.InvariantCulture)} degrees.");
-
-                    return slewing;
+                }
+                finally
+                {
+                    if (raiseSupportStatusChanged)
+                    {
+                        HardwareSupportStatusEvents.Raise();
+                    }
                 }
             }
         }
