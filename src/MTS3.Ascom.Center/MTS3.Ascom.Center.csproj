@@ -11,4 +11,8 @@
     <ProjectReference Include="..\MTS3.Core\MTS3.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="MTS3.Ascom.Center.Tests" />
+  </ItemGroup>
+
 </Project>
