@@ -131,6 +131,8 @@
 		<Compile Include="Support\StatusSnapshot.cs" />
 		<Compile Include="Support\StatusWireProducerAdapter.cs" />
 
+		<Compile Include="Support\SupportEventHistory.cs" />
+
 		<Compile Include="Support\SupportBridge.cs" />
 
 		<Compile Include="Support\SupportStateProvider.cs" />
