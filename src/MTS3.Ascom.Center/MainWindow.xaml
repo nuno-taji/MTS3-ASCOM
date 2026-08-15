@@ -5,14 +5,89 @@
         Width="800"
         Height="450"
         WindowStartupLocation="CenterScreen">
-  <Grid Margin="32">
-    <StackPanel VerticalAlignment="Center">
-      <TextBlock Text="MTS3-ASCOM Center"
-                 FontSize="28"
-                 FontWeight="SemiBold" />
-      <TextBlock Text="Driver status will appear here."
-                 Margin="0,12,0,0"
-                 FontSize="14" />
-    </StackPanel>
+  <Grid Margin="32"
+        VerticalAlignment="Center">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <TextBlock Grid.Row="0"
+               Grid.Column="0"
+               Margin="0,0,24,12"
+               Text="Driver" />
+    <TextBlock x:Name="DriverValueTextBlock"
+               Grid.Row="0"
+               Grid.Column="1"
+               Margin="0,0,0,12"
+               Text="Offline" />
+
+    <TextBlock Grid.Row="1"
+               Grid.Column="0"
+               Margin="0,0,24,12"
+               Text="ASCOM Clients" />
+    <TextBlock x:Name="AscomClientsValueTextBlock"
+               Grid.Row="1"
+               Grid.Column="1"
+               Margin="0,0,0,12"
+               Text="-" />
+
+    <TextBlock Grid.Row="2"
+               Grid.Column="0"
+               Margin="0,0,24,12"
+               Text="COM" />
+    <TextBlock x:Name="ComValueTextBlock"
+               Grid.Row="2"
+               Grid.Column="1"
+               Margin="0,0,0,12"
+               Text="-" />
+
+    <TextBlock Grid.Row="3"
+               Grid.Column="0"
+               Margin="0,0,24,12"
+               Text="Hardware" />
+    <TextBlock x:Name="HardwareValueTextBlock"
+               Grid.Row="3"
+               Grid.Column="1"
+               Margin="0,0,0,12"
+               Text="-" />
+
+    <TextBlock Grid.Row="4"
+               Grid.Column="0"
+               Margin="0,0,24,12"
+               Text="GOTO" />
+    <TextBlock x:Name="GotoValueTextBlock"
+               Grid.Row="4"
+               Grid.Column="1"
+               Margin="0,0,0,12"
+               Text="-" />
+
+    <TextBlock Grid.Row="5"
+               Grid.Column="0"
+               Margin="0,0,24,12"
+               Text="MoveAxis" />
+    <TextBlock x:Name="MoveAxisValueTextBlock"
+               Grid.Row="5"
+               Grid.Column="1"
+               Margin="0,0,0,12"
+               Text="-" />
+
+    <TextBlock Grid.Row="6"
+               Grid.Column="0"
+               Margin="0,0,24,0"
+               Text="Motion" />
+    <TextBlock x:Name="MotionValueTextBlock"
+               Grid.Row="6"
+               Grid.Column="1"
+               Text="-" />
   </Grid>
 </Window>
