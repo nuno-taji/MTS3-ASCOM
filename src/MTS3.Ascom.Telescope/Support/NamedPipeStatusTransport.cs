@@ -5,6 +5,10 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
+using SharedStatusWireCodec =
+    MTS3.Core.StatusProtocol.StatusWireCodec;
+using SharedStatusWireMessage =
+    MTS3.Core.StatusProtocol.StatusWireMessage;
 
 namespace ASCOM.LocalServer.Support
 {
@@ -98,11 +102,14 @@ namespace ASCOM.LocalServer.Support
                 server = connectedServer;
             }
 
+            SharedStatusWireMessage message =
+                StatusWireProducerAdapter.CreateMessage(snapshot);
+
             byte[] payload =
-                StatusWireCodec.SerializeStatus(snapshot);
+                SharedStatusWireCodec.SerializeStatus(message);
 
             byte[] frame =
-                StatusWireCodec.FramePayload(payload);
+                SharedStatusWireCodec.FramePayload(payload);
 
             try
             {

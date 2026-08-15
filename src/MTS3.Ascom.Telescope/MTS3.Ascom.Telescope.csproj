@@ -129,6 +129,7 @@
 		<Compile Include="Support\NamedPipeStatusTransport.cs" />
 
 		<Compile Include="Support\StatusSnapshot.cs" />
+		<Compile Include="Support\StatusWireProducerAdapter.cs" />
 
 		<Compile Include="Support\SupportBridge.cs" />
 

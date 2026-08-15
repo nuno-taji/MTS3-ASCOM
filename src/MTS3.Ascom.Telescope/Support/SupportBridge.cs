@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using SharedStatusWireProtocol =
+    MTS3.Core.StatusProtocol.StatusWireProtocol;
 
 namespace ASCOM.LocalServer.Support
 {
@@ -8,9 +10,6 @@ namespace ASCOM.LocalServer.Support
     /// </summary>
     internal sealed class SupportBridge : IDisposable
     {
-        private const string StatusPipeNamePrefix =
-            "ASCOM.MtsMTS3Telescope.Center.Status.v1.Session-";
-
         private readonly SupportStateProvider statusProvider;
         private readonly LatestWinsStatusPublisher statusPublisher;
         private readonly NamedPipeStatusTransport statusTransport;
@@ -96,9 +95,8 @@ namespace ASCOM.LocalServer.Support
             using (Process currentProcess =
                 Process.GetCurrentProcess())
             {
-                return
-                    StatusPipeNamePrefix +
-                    currentProcess.SessionId;
+                return SharedStatusWireProtocol.CreateStatusPipeName(
+                    currentProcess.SessionId);
             }
         }
 

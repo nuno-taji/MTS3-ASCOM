@@ -12,6 +12,12 @@ using System.Threading.Tasks;
 using MTS3.Ascom.Telescope.Tests.Infrastructure;
 using MTS3.Core.Protocol;
 using MTS3.Core.Safety;
+using SharedStatusWireCodec =
+    MTS3.Core.StatusProtocol.StatusWireCodec;
+using SharedStatusWireMessage =
+    MTS3.Core.StatusProtocol.StatusWireMessage;
+using SharedStatusWireProtocol =
+    MTS3.Core.StatusProtocol.StatusWireProtocol;
 using Xunit;
 
 namespace MTS3.Ascom.Telescope.Tests
@@ -23,9 +29,6 @@ namespace MTS3.Ascom.Telescope.Tests
 
         private const string HardwareSupportStatusEventsTypeName =
             "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
-
-        private const string StatusPipeNamePrefix =
-            "ASCOM.MtsMTS3Telescope.Center.Status.v1.Session-";
 
         private const int ConnectTimeoutMilliseconds = 5000;
         private const int ReadTimeoutMilliseconds = 5000;
@@ -316,7 +319,8 @@ namespace MTS3.Ascom.Telescope.Tests
             }
 
             Assert.Equal(
-                StatusPipeNamePrefix + sessionId,
+                SharedStatusWireProtocol.CreateStatusPipeName(
+                    sessionId),
                 actual);
         }
 
@@ -424,84 +428,64 @@ namespace MTS3.Ascom.Telescope.Tests
                         client.Connect(
                             ConnectTimeoutMilliseconds);
 
-                        object initialMessage;
+                        SharedStatusWireMessage initialMessage;
 
                         using (var cancellation =
                             new CancellationTokenSource(
                                 ReadTimeoutMilliseconds))
                         {
                             initialMessage =
-                                await reflection.ReadStatusWireFrameAsync(
+                                await SharedStatusWireCodec.ReadFrameAsync(
                                     client,
                                     cancellation.Token);
                         }
 
                         Assert.Equal(
                             2,
-                            reflection.ReadStatusWireMessageProperty<int>(
-                                initialMessage,
-                                "ConnectedAscomClientCount"));
+                            initialMessage.ConnectedAscomClientCount);
                         Assert.Equal(
                             "COM_PIPELINE_INTEGRATION",
-                            reflection.ReadStatusWireMessageProperty<string>(
-                                initialMessage,
-                                "ConfiguredComPort"));
+                            initialMessage.ConfiguredComPort);
                         Assert.True(
-                            reflection.ReadStatusWireMessageProperty<bool>(
-                                initialMessage,
-                                "CachedHardwareConnected"));
+                            initialMessage.CachedHardwareConnected);
                         Assert.Equal(
                             "moving",
-                            reflection.ReadStatusWireMessageProperty<string>(
-                                initialMessage,
-                                "GotoState"));
+                            initialMessage.GotoState);
                         Assert.Equal(
                             "idle",
-                            reflection.ReadStatusWireMessageProperty<string>(
-                                initialMessage,
-                                "MoveAxisState"));
+                            initialMessage.MoveAxisState);
 
-                        Task<object> changedMessageTask;
+                        Task<SharedStatusWireMessage> changedMessageTask;
 
                         using (var cancellation =
                             new CancellationTokenSource(
                                 ReadTimeoutMilliseconds))
                         {
                             changedMessageTask =
-                                reflection.ReadStatusWireFrameAsync(
+                                SharedStatusWireCodec.ReadFrameAsync(
                                     client,
                                     cancellation.Token);
 
                             reflection.InvokeFinalDisconnect(
                                 disconnectingId);
 
-                            object changedMessage =
+                            SharedStatusWireMessage changedMessage =
                                 await changedMessageTask;
 
                             Assert.Equal(
                                 1,
-                                reflection.ReadStatusWireMessageProperty<int>(
-                                    changedMessage,
-                                    "ConnectedAscomClientCount"));
+                                changedMessage.ConnectedAscomClientCount);
                             Assert.Equal(
                                 "COM_PIPELINE_INTEGRATION",
-                                reflection.ReadStatusWireMessageProperty<string>(
-                                    changedMessage,
-                                    "ConfiguredComPort"));
+                                changedMessage.ConfiguredComPort);
                             Assert.True(
-                                reflection.ReadStatusWireMessageProperty<bool>(
-                                    changedMessage,
-                                    "CachedHardwareConnected"));
+                                changedMessage.CachedHardwareConnected);
                             Assert.Equal(
                                 "moving",
-                                reflection.ReadStatusWireMessageProperty<string>(
-                                    changedMessage,
-                                    "GotoState"));
+                                changedMessage.GotoState);
                             Assert.Equal(
                                 "idle",
-                                reflection.ReadStatusWireMessageProperty<string>(
-                                    changedMessage,
-                                    "MoveAxisState"));
+                                changedMessage.MoveAxisState);
                         }
 
                         Assert.Equal(1, scope.UniqueIdCount);
