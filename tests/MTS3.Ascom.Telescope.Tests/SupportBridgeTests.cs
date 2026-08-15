@@ -7,8 +7,11 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using MTS3.Ascom.Telescope.Tests.Infrastructure;
+using MTS3.Core.Protocol;
+using MTS3.Core.Safety;
 using Xunit;
 
 namespace MTS3.Ascom.Telescope.Tests
@@ -376,6 +379,151 @@ namespace MTS3.Ascom.Telescope.Tests
             Assert.Equal(
                 objectCountBefore,
                 reflection.ReadServerObjectCount());
+        }
+
+        [Fact]
+        public async Task SetConnected_NonFinalDisconnect_PublishesChangedStatusThroughPipeline()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            using (TelescopeHardwareStateScope scope =
+                TelescopeHardwareStateScope.Create(reflection))
+            using (var fake = new ScriptedMountTransport())
+            {
+                var protocol = new Lx200Protocol(fake);
+                fake.EnqueueResult(TransportOperationKind.Connect, null);
+                protocol.Connect();
+                scope.InjectProtocol(protocol);
+
+                Guid disconnectingId = Guid.NewGuid();
+                Guid remainingId = Guid.NewGuid();
+
+                scope.SeedUniqueIds(disconnectingId, remainingId);
+                scope.SetFakeConnectedState(true);
+                scope.SetConfiguredComPort("COM_PIPELINE_INTEGRATION");
+                scope.WriteSlewTrackingState("Moving");
+                scope.WriteMoveAxisState(MoveAxisState.Idle);
+                scope.WriteHardwareField(
+                    TelescopeHardwareMembers.MoveAxisOwnerUniqueId,
+                    null);
+
+                string pipeName =
+                    CreatePipeName();
+
+                object bridge =
+                    CreateSupportBridge(
+                        reflection,
+                        pipeName);
+
+                try
+                {
+                    using (NamedPipeClientStream client =
+                        CreateClient(pipeName))
+                    {
+                        client.Connect(
+                            ConnectTimeoutMilliseconds);
+
+                        object initialMessage;
+
+                        using (var cancellation =
+                            new CancellationTokenSource(
+                                ReadTimeoutMilliseconds))
+                        {
+                            initialMessage =
+                                await reflection.ReadStatusWireFrameAsync(
+                                    client,
+                                    cancellation.Token);
+                        }
+
+                        Assert.Equal(
+                            2,
+                            reflection.ReadStatusWireMessageProperty<int>(
+                                initialMessage,
+                                "ConnectedAscomClientCount"));
+                        Assert.Equal(
+                            "COM_PIPELINE_INTEGRATION",
+                            reflection.ReadStatusWireMessageProperty<string>(
+                                initialMessage,
+                                "ConfiguredComPort"));
+                        Assert.True(
+                            reflection.ReadStatusWireMessageProperty<bool>(
+                                initialMessage,
+                                "CachedHardwareConnected"));
+                        Assert.Equal(
+                            "moving",
+                            reflection.ReadStatusWireMessageProperty<string>(
+                                initialMessage,
+                                "GotoState"));
+                        Assert.Equal(
+                            "idle",
+                            reflection.ReadStatusWireMessageProperty<string>(
+                                initialMessage,
+                                "MoveAxisState"));
+
+                        Task<object> changedMessageTask;
+
+                        using (var cancellation =
+                            new CancellationTokenSource(
+                                ReadTimeoutMilliseconds))
+                        {
+                            changedMessageTask =
+                                reflection.ReadStatusWireFrameAsync(
+                                    client,
+                                    cancellation.Token);
+
+                            reflection.InvokeFinalDisconnect(
+                                disconnectingId);
+
+                            object changedMessage =
+                                await changedMessageTask;
+
+                            Assert.Equal(
+                                1,
+                                reflection.ReadStatusWireMessageProperty<int>(
+                                    changedMessage,
+                                    "ConnectedAscomClientCount"));
+                            Assert.Equal(
+                                "COM_PIPELINE_INTEGRATION",
+                                reflection.ReadStatusWireMessageProperty<string>(
+                                    changedMessage,
+                                    "ConfiguredComPort"));
+                            Assert.True(
+                                reflection.ReadStatusWireMessageProperty<bool>(
+                                    changedMessage,
+                                    "CachedHardwareConnected"));
+                            Assert.Equal(
+                                "moving",
+                                reflection.ReadStatusWireMessageProperty<string>(
+                                    changedMessage,
+                                    "GotoState"));
+                            Assert.Equal(
+                                "idle",
+                                reflection.ReadStatusWireMessageProperty<string>(
+                                    changedMessage,
+                                    "MoveAxisState"));
+                        }
+
+                        Assert.Equal(1, scope.UniqueIdCount);
+                        Assert.True(scope.ConnectedState);
+                        Assert.Equal("Moving", scope.SlewTrackingStateName);
+                        Assert.Equal(MoveAxisState.Idle, scope.MoveAxisState);
+                        Assert.Equal(1, fake.ConnectCallCount);
+                        Assert.Equal(0, fake.DisconnectCallCount);
+                        Assert.Empty(fake.Commands);
+                        Assert.Collection(
+                            fake.Operations,
+                            operation => Assert.Equal(
+                                TransportOperationKind.Connect,
+                                operation.Kind));
+                    }
+                }
+                finally
+                {
+                    DisposeSupportBridge(
+                        bridge);
+                }
+            }
         }
 
         [Fact]
