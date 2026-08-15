@@ -9,6 +9,10 @@ using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using MTS3.Ascom.Telescope.Tests.Infrastructure;
+using SharedStatusWireCodec =
+    MTS3.Core.StatusProtocol.StatusWireCodec;
+using SharedStatusWireMessage =
+    MTS3.Core.StatusProtocol.StatusWireMessage;
 using Xunit;
 
 namespace MTS3.Ascom.Telescope.Tests
@@ -59,8 +63,8 @@ namespace MTS3.Ascom.Telescope.Tests
                             "Moving",
                             "SecondaryPositive");
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             client,
                             CancellationToken.None);
 
@@ -69,54 +73,38 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(readTask);
 
                     Assert.Equal(
                         1,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "Version"));
+                        message.Version);
 
                     Assert.Equal(
                         "status",
-                        reflection.ReadStatusWireMessageProperty<string>(
-                            message,
-                            "Kind"));
+                        message.Kind);
 
                     Assert.Equal(
                         2,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
 
                     Assert.Equal(
                         "COM17",
-                        reflection.ReadStatusWireMessageProperty<string>(
-                            message,
-                            "ConfiguredComPort"));
+                        message.ConfiguredComPort);
 
                     Assert.True(
-                        reflection.ReadStatusWireMessageProperty<bool>(
-                            message,
-                            "CachedHardwareConnected"));
+                        message.CachedHardwareConnected);
 
                     Assert.Equal(
                         "moving",
-                        reflection.ReadStatusWireMessageProperty<string>(
-                            message,
-                            "GotoState"));
+                        message.GotoState);
 
                     Assert.Equal(
                         "secondaryPositive",
-                        reflection.ReadStatusWireMessageProperty<string>(
-                            message,
-                            "MoveAxisState"));
+                        message.MoveAxisState);
 
                     Assert.True(
-                        reflection.ReadStatusWireMessageProperty<bool>(
-                            message,
-                            "IsCachedMotionActive"));
+                        message.IsCachedMotionActive);
                 }
 
                 Assert.Equal(
@@ -222,8 +210,8 @@ namespace MTS3.Ascom.Telescope.Tests
                     object snapshot =
                         reflection.CreateStatusSnapshot(22);
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             second,
                             CancellationToken.None);
 
@@ -232,15 +220,13 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(
                             readTask);
 
                     Assert.Equal(
                         22,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
                 }
             }
             finally
@@ -323,8 +309,8 @@ namespace MTS3.Ascom.Telescope.Tests
                     object snapshot =
                         reflection.CreateStatusSnapshot(33);
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             second,
                             CancellationToken.None);
 
@@ -333,15 +319,13 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(
                             readTask);
 
                     Assert.Equal(
                         33,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
                 }
             }
             finally
@@ -479,8 +463,8 @@ namespace MTS3.Ascom.Telescope.Tests
                     object snapshot =
                         reflection.CreateStatusSnapshot(41);
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             first,
                             CancellationToken.None);
 
@@ -489,15 +473,13 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(
                             readTask);
 
                     Assert.Equal(
                         41,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
                 }
             }
             finally
@@ -679,8 +661,8 @@ namespace MTS3.Ascom.Telescope.Tests
                     object snapshot =
                         reflection.CreateStatusSnapshot(52);
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             second,
                             CancellationToken.None);
 
@@ -689,15 +671,13 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(
                             readTask);
 
                     Assert.Equal(
                         52,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
                 }
             }
             finally
@@ -759,8 +739,8 @@ namespace MTS3.Ascom.Telescope.Tests
                     object snapshot =
                         reflection.CreateStatusSnapshot(61);
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             client,
                             CancellationToken.None);
 
@@ -769,15 +749,13 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(
                             readTask);
 
                     Assert.Equal(
                         61,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
                 }
             }
             finally
@@ -868,8 +846,8 @@ namespace MTS3.Ascom.Telescope.Tests
                     object snapshot =
                         reflection.CreateStatusSnapshot(62);
 
-                    Task<object> readTask =
-                        reflection.ReadStatusWireFrameAsync(
+                    Task<SharedStatusWireMessage> readTask =
+                        SharedStatusWireCodec.ReadFrameAsync(
                             second,
                             CancellationToken.None);
 
@@ -878,15 +856,13 @@ namespace MTS3.Ascom.Telescope.Tests
                             transport,
                             snapshot));
 
-                    object message =
+                    SharedStatusWireMessage message =
                         await AwaitWithDeadlockGuard(
                             readTask);
 
                     Assert.Equal(
                         62,
-                        reflection.ReadStatusWireMessageProperty<int>(
-                            message,
-                            "ConnectedAscomClientCount"));
+                        message.ConnectedAscomClientCount);
                 }
             }
             finally

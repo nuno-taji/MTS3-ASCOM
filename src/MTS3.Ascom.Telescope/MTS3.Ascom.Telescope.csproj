@@ -135,10 +135,6 @@
 
 		<Compile Include="Support\SupportStateProvider.cs" />
 
-		<Compile Include="Support\StatusWireCodec.cs" />
-
-		<Compile Include="Support\StatusWireMessage.cs" />
-
 		<Compile Include="TelescopeDriver\Rates.cs" />
 
 		<Compile Include="TelescopeDriver\SetupDialogForm.cs">
