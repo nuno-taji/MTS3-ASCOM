@@ -1962,29 +1962,74 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             DateTime failureUtc =
                                 DateTime.UtcNow;
 
-                            LogMessage(
-                                "MoveAxis",
-                                "The directional MoveAxis command failed or its " +
-                                $"completion is uncertain: {startException}");
+                            try
+                            {
+                                LogMessage(
+                                    "MoveAxis",
+                                    "The directional MoveAxis command failed or its " +
+                                    $"completion is uncertain: {startException}");
+                            }
+                            catch
+                            {
+                            }
+
+                            bool safetyStopCommandSent =
+                                false;
 
                             try
                             {
                                 protocol.StopAllMotion();
 
-                                ChangeMoveAxisStateToStopping(
-                                    failureUtc);
-
-                                LogMessage(
-                                    "MoveAxis",
-                                    "Stop-all-motion command sent after the " +
-                                    "MoveAxis start failure.");
+                                safetyStopCommandSent =
+                                    true;
                             }
                             catch (Exception stopException)
                             {
-                                LogMessage(
-                                    "MoveAxis",
-                                    "The safety stop command also failed. " +
-                                    $"Physical motion may be unknown: {stopException}");
+                                try
+                                {
+                                    LogMessage(
+                                        "MoveAxis",
+                                        "The safety stop command also failed. " +
+                                        $"Physical motion may be unknown: {stopException}");
+                                }
+                                catch
+                                {
+                                }
+                            }
+
+                            if (safetyStopCommandSent)
+                            {
+                                try
+                                {
+                                    ChangeMoveAxisStateToStopping(
+                                        failureUtc);
+                                }
+                                catch (Exception stateException)
+                                {
+                                    try
+                                    {
+                                        LogMessage(
+                                            "MoveAxis",
+                                            "The stop-all-motion command was sent after the " +
+                                            "MoveAxis start failure, but the driver state " +
+                                            "could not be changed to stopping. " +
+                                            $"Motion state tracking may be uncertain: {stateException}");
+                                    }
+                                    catch
+                                    {
+                                    }
+                                }
+
+                                try
+                                {
+                                    LogMessage(
+                                        "MoveAxis",
+                                        "Stop-all-motion command sent after the " +
+                                        "MoveAxis start failure.");
+                                }
+                                catch
+                                {
+                                }
                             }
 
                             throw;
