@@ -863,6 +863,102 @@ namespace MTS3.Ascom.Telescope.Tests
                 }
             }
         }
+
+        [Fact]
+        public void PipelineStartupFailure_DiagnosticHistoryStillRecordsGotoEventsAndDisposeUnsubscribes()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            using (var blocker =
+                new NamedPipeServerStream(
+                    pipeName,
+                    PipeDirection.InOut,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous))
+            {
+                object bridge =
+                    CreateSupportBridge(
+                        reflection,
+                        pipeName);
+
+                object history =
+                    GetInstanceField(
+                        reflection,
+                        "eventHistory")
+                        .GetValue(bridge) ??
+                    throw new InvalidOperationException(
+                        "SupportBridge event history was null.");
+
+                try
+                {
+                    Assert.Equal(
+                        0,
+                        CountStatusChangedSubscriptions(
+                            reflection,
+                            bridge));
+
+                    Assert.Empty(
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>());
+
+                    RaiseGotoStateChanged(
+                        reflection,
+                        "Starting");
+
+                    object[] records =
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>()
+                            .ToArray();
+
+                    Assert.Equal(
+                        1,
+                        records.Length);
+
+                    Assert.Equal(
+                        "GOTO",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Category"));
+
+                    Assert.Equal(
+                        "Starting",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Code"));
+
+                    Assert.Null(
+                        ReadEventRecordProperty<object>(
+                            records[0],
+                            "Detail"));
+
+                    DisposeSupportBridge(
+                        bridge);
+
+                    RaiseGotoStateChanged(
+                        reflection,
+                        "Moving");
+
+                    Assert.Equal(
+                        1,
+                        SnapshotEventHistory(
+                            history)
+                            .Length);
+                }
+                finally
+                {
+                    DisposeSupportBridge(
+                        bridge);
+                }
+            }
+        }
+
         [Fact]
         public void Bridge_OwnsStatusPipelineAndEventHistory()
         {
@@ -1106,6 +1202,29 @@ namespace MTS3.Ascom.Telescope.Tests
                 field);
 
             return field!;
+        }
+
+        private static void RaiseGotoStateChanged(
+            DriverReflection reflection,
+            string state)
+        {
+            Type eventType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportDiagnosticEventsTypeName,
+                    true);
+
+            MethodInfo raise =
+                eventType.GetMethod(
+                    "RaiseGotoStateChanged",
+                    BindingFlags.Static |
+                    BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                raise);
+
+            raise.Invoke(
+                null,
+                new object[] { state });
         }
 
         private static void RaiseHardwareConnectionChanged(

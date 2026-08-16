@@ -15,6 +15,9 @@ namespace MTS3.Ascom.Telescope.Tests
         private const string HardwareSupportStatusEventsTypeName =
             "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
 
+        private const string HardwareSupportDiagnosticEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportDiagnosticEvents";
+
         [Fact]
         public void SlewToCoordinatesAsync_SuccessfulStart_RaisesOnceOutsideLock()
         {
@@ -50,6 +53,45 @@ namespace MTS3.Ascom.Telescope.Tests
                 finally
                 {
                     RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void SlewToCoordinatesAsync_SuccessfulStart_RaisesGotoDiagnosticOnceOutsideLock()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueCoordinateStart(context.Fake, "0");
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int callCount = 0;
+                bool lockHeld = true;
+                string? observedState = null;
+                Action<string> handler = state =>
+                {
+                    callCount++;
+                    lockHeld = Monitor.IsEntered(connectionLock);
+                    observedState = state;
+                };
+
+                AddGotoStateChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    InvokeSlewToCoordinatesAsync(context.Reflection);
+
+                    Assert.Equal(1, callCount);
+                    Assert.False(lockHeld);
+                    Assert.Equal("Starting", observedState);
+                    Assert.Equal("Starting", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveGotoStateChangedHandler(context.Reflection, handler);
                 }
             }
         }
@@ -447,6 +489,54 @@ namespace MTS3.Ascom.Telescope.Tests
                 TransportOperationKind.SendAndReadTerminated,
                 Lx200Commands.GetDeclination,
                 "+20*00:00");
+        }
+
+        private static void AddGotoStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetGotoStateChangedAccessor(
+                reflection,
+                true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveGotoStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetGotoStateChangedAccessor(
+                reflection,
+                false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetGotoStateChangedAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType = reflection.DriverAssembly.GetType(
+                HardwareSupportDiagnosticEventsTypeName,
+                true);
+
+            EventInfo gotoStateChanged = eventType.GetEvent(
+                "GotoStateChanged",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(gotoStateChanged);
+
+            MethodInfo accessor =
+                add
+                    ? gotoStateChanged.GetAddMethod(true)
+                    : gotoStateChanged.GetRemoveMethod(true);
+
+            Assert.NotNull(accessor);
+
+            return accessor;
         }
 
         private static void AddStatusChangedHandler(

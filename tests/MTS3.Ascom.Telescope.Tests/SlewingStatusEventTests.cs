@@ -24,6 +24,9 @@ namespace MTS3.Ascom.Telescope.Tests
         private const string HardwareSupportStatusEventsTypeName =
             "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
 
+        private const string HardwareSupportDiagnosticEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportDiagnosticEvents";
+
         [Fact]
         public void IdleStates_WhenSlewingIsFalse_DoesNotRaise()
         {
@@ -199,6 +202,146 @@ namespace MTS3.Ascom.Telescope.Tests
                 finally
                 {
                     RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void GotoStarting_WhenMovementDetected_RaisesGotoDiagnosticMovingOnceOutsideLock()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SeedGotoState(
+                    context.Scope,
+                    "Starting",
+                    DifferentRightAscension,
+                    DifferentDeclination);
+
+                EnqueueCurrentCoordinates(context.Fake);
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int callCount = 0;
+                bool lockHeld = true;
+                string? observedState = null;
+                Action<string> handler = state =>
+                {
+                    callCount++;
+                    lockHeld = Monitor.IsEntered(connectionLock);
+                    observedState = state;
+                };
+
+                AddGotoStateChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    bool slewing = ReadSlewing(context.Reflection);
+
+                    Assert.True(slewing);
+                    Assert.Equal(1, callCount);
+                    Assert.False(lockHeld);
+                    Assert.Equal("Moving", observedState);
+                    Assert.Equal("Moving", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveGotoStateChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void GotoMoving_WhenMovementStops_RaisesGotoDiagnosticSettlingOnce()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SeedGotoState(
+                    context.Scope,
+                    "Moving",
+                    CurrentRightAscension,
+                    CurrentDeclination);
+
+                context.Scope.WriteHardwareField(
+                    TelescopeHardwareMembers.LastSlewMotionUtc,
+                    DateTime.UtcNow);
+
+                EnqueueCurrentCoordinates(context.Fake);
+
+                int callCount = 0;
+                string? observedState = null;
+                Action<string> handler = state =>
+                {
+                    callCount++;
+                    observedState = state;
+                };
+
+                AddGotoStateChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    bool slewing = ReadSlewing(context.Reflection);
+
+                    Assert.True(slewing);
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Settling", observedState);
+                    Assert.Equal("Settling", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveGotoStateChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void GotoSettling_WhenTargetReached_RaisesGotoDiagnosticIdleOnce()
+        {
+            using (var context = new DriverTestContext())
+            {
+                DateTime nowUtc = DateTime.UtcNow;
+
+                SeedGotoState(
+                    context.Scope,
+                    "Settling",
+                    CurrentRightAscension,
+                    CurrentDeclination);
+
+                context.Scope.WriteHardwareField(
+                    TelescopeHardwareMembers.SlewTargetRightAscension,
+                    CurrentRightAscension);
+                context.Scope.WriteHardwareField(
+                    TelescopeHardwareMembers.SlewTargetDeclination,
+                    CurrentDeclination);
+                context.Scope.WriteHardwareField(
+                    TelescopeHardwareMembers.LastSlewMotionUtc,
+                    nowUtc - TimeSpan.FromMinutes(1.0));
+
+                EnqueueCurrentCoordinates(context.Fake);
+
+                int callCount = 0;
+                string? observedState = null;
+                Action<string> handler = state =>
+                {
+                    callCount++;
+                    observedState = state;
+                };
+
+                AddGotoStateChangedHandler(context.Reflection, handler);
+
+                try
+                {
+                    bool slewing = ReadSlewing(context.Reflection);
+
+                    Assert.False(slewing);
+                    Assert.Equal(1, callCount);
+                    Assert.Equal("Idle", observedState);
+                    Assert.Equal("Idle", context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveGotoStateChangedHandler(context.Reflection, handler);
                 }
             }
         }
@@ -637,6 +780,54 @@ namespace MTS3.Ascom.Telescope.Tests
 
                 throw;
             }
+        }
+
+        private static void AddGotoStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetGotoStateChangedAccessor(
+                reflection,
+                true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveGotoStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetGotoStateChangedAccessor(
+                reflection,
+                false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetGotoStateChangedAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType = reflection.DriverAssembly.GetType(
+                HardwareSupportDiagnosticEventsTypeName,
+                true);
+
+            EventInfo gotoStateChanged = eventType.GetEvent(
+                "GotoStateChanged",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(gotoStateChanged);
+
+            MethodInfo accessor =
+                add
+                    ? gotoStateChanged.GetAddMethod(true)
+                    : gotoStateChanged.GetRemoveMethod(true);
+
+            Assert.NotNull(accessor);
+
+            return accessor;
         }
 
         private static void AddStatusChangedHandler(

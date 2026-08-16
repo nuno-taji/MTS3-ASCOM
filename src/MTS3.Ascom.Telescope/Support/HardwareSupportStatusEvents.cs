@@ -58,5 +58,32 @@ namespace ASCOM.LocalServer.Support
                 }
             }
         }
+
+        internal static event Action<string> GotoStateChanged;
+
+        internal static void RaiseGotoStateChanged(
+            string state)
+        {
+            Action<string> handlers =
+                GotoStateChanged;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Action<string> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(state);
+                }
+                catch
+                {
+                    // Diagnostic notification failure must never escape
+                    // into mount operation code.
+                }
+            }
+        }
     }
 }

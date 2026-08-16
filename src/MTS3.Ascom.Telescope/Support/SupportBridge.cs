@@ -64,6 +64,9 @@ namespace ASCOM.LocalServer.Support
             HardwareSupportDiagnosticEvents.HardwareConnectionChanged -=
                 RecordHardwareConnectionChanged;
 
+            HardwareSupportDiagnosticEvents.GotoStateChanged -=
+                RecordGotoStateChanged;
+
             HardwareSupportStatusEvents.StatusChanged -=
                 PublishCurrentStatusSafely;
 
@@ -180,6 +183,9 @@ namespace ASCOM.LocalServer.Support
         {
             HardwareSupportDiagnosticEvents.HardwareConnectionChanged +=
                 RecordHardwareConnectionChanged;
+
+            HardwareSupportDiagnosticEvents.GotoStateChanged +=
+                RecordGotoStateChanged;
         }
 
         private void RecordHardwareConnectionChanged(
@@ -190,6 +196,16 @@ namespace ASCOM.LocalServer.Support
                     DateTime.UtcNow,
                     "Connection",
                     connected ? "Connected" : "Disconnected"));
+        }
+
+        private void RecordGotoStateChanged(
+            string state)
+        {
+            eventHistory.Add(
+                new SupportEventRecord(
+                    DateTime.UtcNow,
+                    "GOTO",
+                    state));
         }
 
         private void SubscribeToStatusChanges()

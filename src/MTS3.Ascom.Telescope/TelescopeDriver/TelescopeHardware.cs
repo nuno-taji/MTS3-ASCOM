@@ -707,6 +707,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         public static void SetConnected(Guid uniqueId, bool newState)
         {
             bool raiseSupportStatusChanged = false;
+            string changedGotoState = null;
             bool? changedHardwareConnectionState = null;
 
             try
@@ -898,6 +899,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             previousSlewTrackingState != slewTrackingState ||
                             previousMoveAxisState != moveAxisState;
 
+                        if (previousSlewTrackingState != slewTrackingState)
+                        {
+                            changedGotoState =
+                                slewTrackingState.ToString();
+                        }
+
                         if (previousConnectedState != connectedState)
                         {
                             changedHardwareConnectionState =
@@ -913,6 +920,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     HardwareSupportDiagnosticEvents
                         .RaiseHardwareConnectionChanged(
                             changedHardwareConnectionState.Value);
+                }
+
+                if (changedGotoState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseGotoStateChanged(
+                            changedGotoState);
                 }
 
                 if (raiseSupportStatusChanged)
@@ -1006,6 +1020,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal static void AbortSlew()
         {
             bool raiseSupportStatusChanged = false;
+            string changedGotoState = null;
 
             try
             {
@@ -1156,11 +1171,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         raiseSupportStatusChanged =
                             previousSlewTrackingState != slewTrackingState ||
                             previousMoveAxisState != moveAxisState;
+
+                        if (previousSlewTrackingState != slewTrackingState)
+                        {
+                            changedGotoState =
+                                slewTrackingState.ToString();
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedGotoState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseGotoStateChanged(
+                            changedGotoState);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();
@@ -2322,6 +2350,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool slewStarted;
             bool raiseSupportStatusChanged = false;
+            string changedGotoState = null;
 
             try
             {
@@ -2358,11 +2387,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         raiseSupportStatusChanged =
                             previousSlewTrackingState != slewTrackingState;
+
+                        if (previousSlewTrackingState != slewTrackingState)
+                        {
+                            changedGotoState =
+                                slewTrackingState.ToString();
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedGotoState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseGotoStateChanged(
+                            changedGotoState);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();
@@ -2391,6 +2433,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double Declination)
         {
             bool raiseSupportStatusChanged = false;
+            string changedGotoState = null;
 
             try
             {
@@ -2426,11 +2469,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         raiseSupportStatusChanged =
                             previousSlewTrackingState != slewTrackingState;
+
+                        if (previousSlewTrackingState != slewTrackingState)
+                        {
+                            changedGotoState =
+                                slewTrackingState.ToString();
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedGotoState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseGotoStateChanged(
+                            changedGotoState);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();
@@ -2564,6 +2620,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool slewStarted;
             bool raiseSupportStatusChanged = false;
+            string changedGotoState = null;
 
             try
             {
@@ -2618,11 +2675,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         raiseSupportStatusChanged =
                             previousSlewTrackingState != slewTrackingState;
+
+                        if (previousSlewTrackingState != slewTrackingState)
+                        {
+                            changedGotoState =
+                                slewTrackingState.ToString();
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedGotoState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseGotoStateChanged(
+                            changedGotoState);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();
@@ -2650,6 +2720,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal static void SlewToTargetAsync()
         {
             bool raiseSupportStatusChanged = false;
+            string changedGotoState = null;
 
             try
             {
@@ -2703,11 +2774,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         raiseSupportStatusChanged =
                             previousSlewTrackingState != slewTrackingState;
+
+                        if (previousSlewTrackingState != slewTrackingState)
+                        {
+                            changedGotoState =
+                                slewTrackingState.ToString();
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedGotoState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseGotoStateChanged(
+                            changedGotoState);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();
@@ -2723,6 +2807,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             get
             {
                 bool raiseSupportStatusChanged = false;
+                string changedGotoState = null;
 
                 try
                 {
@@ -2790,11 +2875,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             raiseSupportStatusChanged =
                                 previousSlewTrackingState != slewTrackingState ||
                                 previousMoveAxisState != moveAxisState;
+
+                            if (previousSlewTrackingState != slewTrackingState)
+                            {
+                                changedGotoState =
+                                    slewTrackingState.ToString();
+                            }
                         }
                     }
                 }
                 finally
                 {
+                    if (changedGotoState != null)
+                    {
+                        HardwareSupportDiagnosticEvents
+                            .RaiseGotoStateChanged(
+                                changedGotoState);
+                    }
+
                     if (raiseSupportStatusChanged)
                     {
                         HardwareSupportStatusEvents.Raise();
