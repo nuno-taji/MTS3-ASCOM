@@ -746,7 +746,7 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
-        public void Bridge_OwnsOnlyStatusPipeline()
+        public void Bridge_OwnsStatusPipelineAndEventHistory()
         {
             DriverReflection reflection =
                 DriverReflection.Load();
@@ -768,6 +768,7 @@ namespace MTS3.Ascom.Telescope.Tests
 
             string[] expectedNames =
             {
+                "eventHistory",
                 "statusProvider",
                 "statusPublisher",
                 "statusTransport"
@@ -800,6 +801,13 @@ namespace MTS3.Ascom.Telescope.Tests
                     reflection,
                     "statusTransport")
                     .FieldType);
+
+            Assert.Equal(
+                "ASCOM.LocalServer.Support.SupportEventHistory",
+                GetInstanceField(
+                    reflection,
+                    "eventHistory")
+                    .FieldType.FullName);
         }
 
         private static Type GetSupportBridgeType(

@@ -10,6 +10,11 @@ namespace ASCOM.LocalServer.Support
     /// </summary>
     internal sealed class SupportBridge : IDisposable
     {
+        // Initial bounded size only; final capacity is decided after measurement.
+        private const int InitialEventHistoryCapacity = 32;
+
+        private readonly SupportEventHistory eventHistory =
+            new SupportEventHistory(InitialEventHistoryCapacity);
         private readonly SupportStateProvider statusProvider;
         private readonly LatestWinsStatusPublisher statusPublisher;
         private readonly NamedPipeStatusTransport statusTransport;
