@@ -1055,6 +1055,102 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void PipelineStartupFailure_DiagnosticHistoryStillRecordsIncidentEventsAndDisposeUnsubscribes()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            using (var blocker =
+                new NamedPipeServerStream(
+                    pipeName,
+                    PipeDirection.InOut,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous))
+            {
+                object bridge =
+                    CreateSupportBridge(
+                        reflection,
+                        pipeName);
+
+                object history =
+                    GetInstanceField(
+                        reflection,
+                        "eventHistory")
+                        .GetValue(bridge) ??
+                    throw new InvalidOperationException(
+                        "SupportBridge event history was null.");
+
+                try
+                {
+                    Assert.Equal(
+                        0,
+                        CountStatusChangedSubscriptions(
+                            reflection,
+                            bridge));
+
+                    Assert.Empty(
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>());
+
+                    RaiseIncidentOccurred(
+                        reflection,
+                        "MoveAxisStartFailedOrUncertain",
+                        "SafetyStopCommandSent");
+
+                    object[] records =
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>()
+                            .ToArray();
+
+                    Assert.Single(
+                        records);
+
+                    Assert.Equal(
+                        "Incident",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Category"));
+
+                    Assert.Equal(
+                        "MoveAxisStartFailedOrUncertain",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Code"));
+
+                    Assert.Equal(
+                        "SafetyStopCommandSent",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Detail"));
+
+                    DisposeSupportBridge(
+                        bridge);
+
+                    RaiseIncidentOccurred(
+                        reflection,
+                        "GotoStartFailedOrUncertain",
+                        "SafetyStopCommandFailed");
+
+                    Assert.Single(
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>());
+                }
+                finally
+                {
+                    DisposeSupportBridge(
+                        bridge);
+                }
+            }
+        }
+
+        [Fact]
         public void Bridge_OwnsStatusPipelineAndEventHistory()
         {
             DriverReflection reflection =
@@ -1366,6 +1462,34 @@ namespace MTS3.Ascom.Telescope.Tests
             raise.Invoke(
                 null,
                 new object[] { state });
+        }
+
+        private static void RaiseIncidentOccurred(
+            DriverReflection reflection,
+            string code,
+            string detail)
+        {
+            Type eventType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportDiagnosticEventsTypeName,
+                    true);
+
+            MethodInfo raise =
+                eventType.GetMethod(
+                    "RaiseIncidentOccurred",
+                    BindingFlags.Static |
+                    BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                raise);
+
+            raise.Invoke(
+                null,
+                new object[]
+                {
+                    code,
+                    detail
+                });
         }
 
         private static Array SnapshotEventHistory(

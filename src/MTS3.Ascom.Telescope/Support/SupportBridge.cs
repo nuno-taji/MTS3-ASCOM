@@ -70,6 +70,9 @@ namespace ASCOM.LocalServer.Support
             HardwareSupportDiagnosticEvents.MoveAxisStateChanged -=
                 RecordMoveAxisStateChanged;
 
+            HardwareSupportDiagnosticEvents.IncidentOccurred -=
+                RecordIncidentOccurred;
+
             HardwareSupportStatusEvents.StatusChanged -=
                 PublishCurrentStatusSafely;
 
@@ -192,6 +195,9 @@ namespace ASCOM.LocalServer.Support
 
             HardwareSupportDiagnosticEvents.MoveAxisStateChanged +=
                 RecordMoveAxisStateChanged;
+
+            HardwareSupportDiagnosticEvents.IncidentOccurred +=
+                RecordIncidentOccurred;
         }
 
         private void RecordHardwareConnectionChanged(
@@ -222,6 +228,18 @@ namespace ASCOM.LocalServer.Support
                     DateTime.UtcNow,
                     "MoveAxis",
                     state));
+        }
+
+        private void RecordIncidentOccurred(
+            string code,
+            string detail)
+        {
+            eventHistory.Add(
+                new SupportEventRecord(
+                    DateTime.UtcNow,
+                    "Incident",
+                    code,
+                    detail));
         }
 
         private void SubscribeToStatusChanges()

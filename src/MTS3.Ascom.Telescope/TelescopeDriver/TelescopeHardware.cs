@@ -1721,6 +1721,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool raiseSupportStatusChanged = false;
             string changedMoveAxisState = null;
+            string incidentDetail = null;
 
             try
             {
@@ -1997,6 +1998,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                                 }
                             }
 
+                            incidentDetail =
+                                safetyStopCommandSent
+                                    ? "SafetyStopCommandSent"
+                                    : "SafetyStopCommandFailed";
+
                             if (safetyStopCommandSent)
                             {
                                 try
@@ -2063,6 +2069,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
             finally
             {
+                if (incidentDetail != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseIncidentOccurred(
+                            "MoveAxisStartFailedOrUncertain",
+                            incidentDetail);
+                }
+
                 if (changedMoveAxisState != null)
                 {
                     HardwareSupportDiagnosticEvents

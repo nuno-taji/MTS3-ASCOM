@@ -112,5 +112,36 @@ namespace ASCOM.LocalServer.Support
                 }
             }
         }
+
+        internal static event Action<string, string> IncidentOccurred;
+
+        internal static void RaiseIncidentOccurred(
+            string code,
+            string detail)
+        {
+            Action<string, string> handlers =
+                IncidentOccurred;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Action<string, string> handler in
+                handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(
+                        code,
+                        detail);
+                }
+                catch
+                {
+                    // Diagnostic notification failure must never escape
+                    // into mount operation code.
+                }
+            }
+        }
     }
 }

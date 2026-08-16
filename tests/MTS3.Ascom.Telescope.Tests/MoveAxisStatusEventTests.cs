@@ -271,6 +271,172 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Theory]
+        [InlineData(
+            true,
+            "SafetyStopCommandSent",
+            "PrimaryStopping")]
+        [InlineData(
+            false,
+            "SafetyStopCommandFailed",
+            "PrimaryPositive")]
+        public void DirectionalStartFailure_RaisesIncidentOnceOutsideLockBeforeMoveAxisStateAndIsolatesSubscriberFailure(
+            bool safetyStopSucceeds,
+            string expectedDetail,
+            string expectedState)
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueStartPrefix(context.Fake);
+
+                var startFailure =
+                    new InvalidOperationException(
+                        "scripted MoveAxis directional start failure");
+
+                context.Fake.EnqueueException(
+                    TransportOperationKind.Send,
+                    Lx200Commands.MoveEast,
+                    startFailure);
+
+                if (safetyStopSucceeds)
+                {
+                    context.Fake.EnqueueResult(
+                        TransportOperationKind.Send,
+                        Lx200Commands.StopAllMotion);
+                }
+                else
+                {
+                    context.Fake.EnqueueException(
+                        TransportOperationKind.Send,
+                        Lx200Commands.StopAllMotion,
+                        new InvalidOperationException(
+                            "scripted MoveAxis safety stop failure"));
+                }
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int incidentCallCount = 0;
+                int moveAxisStateCallCount = 0;
+                int nextOrder = 0;
+                int incidentOrder = 0;
+                int moveAxisStateOrder = 0;
+                bool incidentLockHeld = true;
+                string observedCode = null;
+                string observedDetail = null;
+                string observedState = null;
+
+                Action<string, string> failingIncidentHandler =
+                    (code, detail) =>
+                    {
+                        throw new InvalidOperationException(
+                            "scripted Incident subscriber failure");
+                    };
+
+                Action<string, string> incidentHandler =
+                    (code, detail) =>
+                    {
+                        incidentCallCount++;
+                        incidentLockHeld =
+                            Monitor.IsEntered(
+                                connectionLock);
+                        incidentOrder =
+                            ++nextOrder;
+                        observedCode =
+                            code;
+                        observedDetail =
+                            detail;
+                    };
+
+                Action<string> moveAxisStateHandler =
+                    state =>
+                    {
+                        moveAxisStateCallCount++;
+                        moveAxisStateOrder =
+                            ++nextOrder;
+                        observedState =
+                            state;
+                    };
+
+                AddIncidentOccurredHandler(
+                    context.Reflection,
+                    failingIncidentHandler);
+
+                AddIncidentOccurredHandler(
+                    context.Reflection,
+                    incidentHandler);
+
+                AddMoveAxisStateChangedHandler(
+                    context.Reflection,
+                    moveAxisStateHandler);
+
+                try
+                {
+                    Exception actual =
+                        Record.Exception(
+                            () => context.Reflection.InvokeMoveAxis(
+                                Guid.NewGuid(),
+                                "axisPrimary",
+                                MoveAxisRatePolicy
+                                    .SupportedRateDegreesPerSecond));
+
+                    Assert.Same(
+                        startFailure,
+                        actual);
+
+                    Assert.Equal(
+                        1,
+                        incidentCallCount);
+
+                    Assert.Equal(
+                        1,
+                        moveAxisStateCallCount);
+
+                    Assert.False(
+                        incidentLockHeld);
+
+                    Assert.Equal(
+                        1,
+                        incidentOrder);
+
+                    Assert.Equal(
+                        2,
+                        moveAxisStateOrder);
+
+                    Assert.Equal(
+                        "MoveAxisStartFailedOrUncertain",
+                        observedCode);
+
+                    Assert.Equal(
+                        expectedDetail,
+                        observedDetail);
+
+                    Assert.Equal(
+                        expectedState,
+                        observedState);
+
+                    Assert.Equal(
+                        expectedState,
+                        context.Scope.MoveAxisState.ToString());
+                }
+                finally
+                {
+                    RemoveMoveAxisStateChangedHandler(
+                        context.Reflection,
+                        moveAxisStateHandler);
+
+                    RemoveIncidentOccurredHandler(
+                        context.Reflection,
+                        incidentHandler);
+
+                    RemoveIncidentOccurredHandler(
+                        context.Reflection,
+                        failingIncidentHandler);
+                }
+            }
+        }
+
         [Fact]
         public void CoordinateReadFailure_BeforeStateMutation_DoesNotRaise()
         {
@@ -324,6 +490,59 @@ namespace MTS3.Ascom.Telescope.Tests
             fake.EnqueueResult(
                 TransportOperationKind.Send,
                 Lx200Commands.SelectFindSpeed);
+        }
+
+        private static void AddIncidentOccurredHandler(
+            DriverReflection reflection,
+            Action<string, string> handler)
+        {
+            GetIncidentOccurredAccessor(
+                    reflection,
+                    true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveIncidentOccurredHandler(
+            DriverReflection reflection,
+            Action<string, string> handler)
+        {
+            GetIncidentOccurredAccessor(
+                    reflection,
+                    false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetIncidentOccurredAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportDiagnosticEventsTypeName,
+                    true);
+
+            EventInfo incidentOccurred =
+                eventType.GetEvent(
+                    "IncidentOccurred",
+                    BindingFlags.NonPublic |
+                    BindingFlags.Static);
+
+            Assert.NotNull(
+                incidentOccurred);
+
+            MethodInfo accessor =
+                add
+                    ? incidentOccurred.GetAddMethod(true)
+                    : incidentOccurred.GetRemoveMethod(true);
+
+            Assert.NotNull(
+                accessor);
+
+            return accessor;
         }
 
         private static void AddMoveAxisStateChangedHandler(
