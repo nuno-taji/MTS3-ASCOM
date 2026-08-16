@@ -29,4 +29,34 @@ namespace ASCOM.LocalServer.Support
             }
         }
     }
+
+    internal static class HardwareSupportDiagnosticEvents
+    {
+        internal static event Action<bool> HardwareConnectionChanged;
+
+        internal static void RaiseHardwareConnectionChanged(
+            bool connected)
+        {
+            Action<bool> handlers =
+                HardwareConnectionChanged;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Action<bool> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(connected);
+                }
+                catch
+                {
+                    // Diagnostic notification failure must never escape
+                    // into mount operation code.
+                }
+            }
+        }
+    }
 }

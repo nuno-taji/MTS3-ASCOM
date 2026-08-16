@@ -34,6 +34,7 @@ namespace ASCOM.LocalServer.Support
             statusPublisher = publisher;
             statusTransport = transport;
 
+            SubscribeToDiagnosticEvents();
             SubscribeToStatusChanges();
         }
 
@@ -54,11 +55,15 @@ namespace ASCOM.LocalServer.Support
             statusPublisher = publisher;
             statusTransport = transport;
 
+            SubscribeToDiagnosticEvents();
             SubscribeToStatusChanges();
         }
 
         public void Dispose()
         {
+            HardwareSupportDiagnosticEvents.HardwareConnectionChanged -=
+                RecordHardwareConnectionChanged;
+
             HardwareSupportStatusEvents.StatusChanged -=
                 PublishCurrentStatusSafely;
 
@@ -169,6 +174,22 @@ namespace ASCOM.LocalServer.Support
 
             publisher.Publish(
                 snapshot);
+        }
+
+        private void SubscribeToDiagnosticEvents()
+        {
+            HardwareSupportDiagnosticEvents.HardwareConnectionChanged +=
+                RecordHardwareConnectionChanged;
+        }
+
+        private void RecordHardwareConnectionChanged(
+            bool connected)
+        {
+            eventHistory.Add(
+                new SupportEventRecord(
+                    DateTime.UtcNow,
+                    "Connection",
+                    connected ? "Connected" : "Disconnected"));
         }
 
         private void SubscribeToStatusChanges()

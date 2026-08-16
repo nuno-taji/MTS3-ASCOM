@@ -707,6 +707,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         public static void SetConnected(Guid uniqueId, bool newState)
         {
             bool raiseSupportStatusChanged = false;
+            bool? changedHardwareConnectionState = null;
 
             try
             {
@@ -896,11 +897,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             previousConnectedState != connectedState ||
                             previousSlewTrackingState != slewTrackingState ||
                             previousMoveAxisState != moveAxisState;
+
+                        if (previousConnectedState != connectedState)
+                        {
+                            changedHardwareConnectionState =
+                                connectedState;
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedHardwareConnectionState.HasValue)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseHardwareConnectionChanged(
+                            changedHardwareConnectionState.Value);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();

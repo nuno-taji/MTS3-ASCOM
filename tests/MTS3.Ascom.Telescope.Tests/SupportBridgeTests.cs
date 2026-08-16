@@ -30,6 +30,9 @@ namespace MTS3.Ascom.Telescope.Tests
         private const string HardwareSupportStatusEventsTypeName =
             "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
 
+        private const string HardwareSupportDiagnosticEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportDiagnosticEvents";
+
         private const int ConnectTimeoutMilliseconds = 5000;
         private const int ReadTimeoutMilliseconds = 5000;
         private const int MaximumStatusPayloadLength = 65536;
@@ -746,6 +749,121 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void PipelineStartupFailure_DiagnosticHistoryStillRecordsConnectionEventsAndDisposeUnsubscribes()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            using (var blocker =
+                new NamedPipeServerStream(
+                    pipeName,
+                    PipeDirection.InOut,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous))
+            {
+                object bridge =
+                    CreateSupportBridge(
+                        reflection,
+                        pipeName);
+
+                object history =
+                    GetInstanceField(
+                        reflection,
+                        "eventHistory")
+                        .GetValue(bridge) ??
+                    throw new InvalidOperationException(
+                        "SupportBridge event history was null.");
+
+                try
+                {
+                    Assert.Equal(
+                        0,
+                        CountStatusChangedSubscriptions(
+                            reflection,
+                            bridge));
+
+                    Assert.Empty(
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>());
+
+                    RaiseHardwareConnectionChanged(
+                        reflection,
+                        true);
+
+                    RaiseHardwareConnectionChanged(
+                        reflection,
+                        false);
+
+                    object[] records =
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>()
+                            .ToArray();
+
+                    Assert.Equal(
+                        2,
+                        records.Length);
+
+                    Assert.Equal(
+                        "Connection",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Category"));
+
+                    Assert.Equal(
+                        "Connected",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Code"));
+
+                    Assert.Null(
+                        ReadEventRecordProperty<object>(
+                            records[0],
+                            "Detail"));
+
+                    Assert.Equal(
+                        "Connection",
+                        ReadEventRecordProperty<string>(
+                            records[1],
+                            "Category"));
+
+                    Assert.Equal(
+                        "Disconnected",
+                        ReadEventRecordProperty<string>(
+                            records[1],
+                            "Code"));
+
+                    Assert.Null(
+                        ReadEventRecordProperty<object>(
+                            records[1],
+                            "Detail"));
+
+                    DisposeSupportBridge(
+                        bridge);
+
+                    RaiseHardwareConnectionChanged(
+                        reflection,
+                        true);
+
+                    Assert.Equal(
+                        2,
+                        SnapshotEventHistory(
+                            history)
+                            .Length);
+                }
+                finally
+                {
+                    DisposeSupportBridge(
+                        bridge);
+                }
+            }
+        }
+        [Fact]
         public void Bridge_OwnsStatusPipelineAndEventHistory()
         {
             DriverReflection reflection =
@@ -990,6 +1108,72 @@ namespace MTS3.Ascom.Telescope.Tests
             return field!;
         }
 
+        private static void RaiseHardwareConnectionChanged(
+            DriverReflection reflection,
+            bool connected)
+        {
+            Type eventType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportDiagnosticEventsTypeName,
+                    true);
+
+            MethodInfo raise =
+                eventType.GetMethod(
+                    "RaiseHardwareConnectionChanged",
+                    BindingFlags.Static |
+                    BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                raise);
+
+            raise.Invoke(
+                null,
+                new object[] { connected });
+        }
+
+        private static Array SnapshotEventHistory(
+            object history)
+        {
+            MethodInfo method =
+                history.GetType().GetMethod(
+                    "Snapshot",
+                    BindingFlags.Instance |
+                    BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                method);
+
+            return Assert.IsAssignableFrom<Array>(
+                method.Invoke(
+                    history,
+                    null));
+        }
+
+        private static T ReadEventRecordProperty<T>(
+            object record,
+            string propertyName)
+        {
+            PropertyInfo property =
+                record.GetType().GetProperty(
+                    propertyName,
+                    BindingFlags.Instance |
+                    BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                property);
+
+            object value =
+                property.GetValue(
+                    record);
+
+            if (value == null)
+            {
+                return default(T);
+            }
+
+            return Assert.IsType<T>(
+                value);
+        }
         private static void DisposeSupportBridge(
             object bridge)
         {

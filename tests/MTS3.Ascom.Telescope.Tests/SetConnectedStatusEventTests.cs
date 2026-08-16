@@ -13,6 +13,9 @@ namespace MTS3.Ascom.Telescope.Tests
         private const string HardwareSupportStatusEventsTypeName =
             "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
 
+        private const string HardwareSupportDiagnosticEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportDiagnosticEvents";
+
         [Fact]
         public void DuplicateDisconnect_WhenVisibleStateIsUnchanged_DoesNotRaise()
         {
@@ -164,6 +167,129 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void HardwareConnectionChanged_NonFinalThenFinalDisconnect_RaisesOnlyForPhysicalDisconnectOutsideLockAndIsolatesSubscriberFailure()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            using (TelescopeHardwareStateScope scope =
+                TelescopeHardwareStateScope.Create(reflection))
+            {
+                Guid firstId = Guid.NewGuid();
+                Guid secondId = Guid.NewGuid();
+
+                scope.SeedUniqueIds(
+                    firstId,
+                    secondId);
+                scope.SetFakeConnectedState(true);
+
+                object connectionLock =
+                    reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                Type eventType =
+                    reflection.DriverAssembly.GetType(
+                        HardwareSupportDiagnosticEventsTypeName,
+                        true);
+
+                EventInfo hardwareConnectionChanged =
+                    eventType.GetEvent(
+                        "HardwareConnectionChanged",
+                        BindingFlags.NonPublic |
+                        BindingFlags.Static);
+
+                Assert.NotNull(
+                    hardwareConnectionChanged);
+
+                MethodInfo add =
+                    hardwareConnectionChanged.GetAddMethod(true);
+
+                MethodInfo remove =
+                    hardwareConnectionChanged.GetRemoveMethod(true);
+
+                Assert.NotNull(
+                    add);
+                Assert.NotNull(
+                    remove);
+
+                int callCount = 0;
+                bool? observedConnected = null;
+                bool lockHeld = true;
+
+                Action<bool> throwingHandler =
+                    _ => throw new InvalidOperationException(
+                        "Expected test failure.");
+
+                Action<bool> observingHandler = connected =>
+                {
+                    callCount++;
+                    observedConnected = connected;
+                    lockHeld =
+                        Monitor.IsEntered(
+                            connectionLock);
+                };
+
+                add.Invoke(
+                    null,
+                    new object[] { throwingHandler });
+
+                add.Invoke(
+                    null,
+                    new object[] { observingHandler });
+
+                try
+                {
+                    Exception nonFinalException =
+                        Record.Exception(
+                            () => reflection.InvokeFinalDisconnect(
+                                firstId));
+
+                    Assert.Null(
+                        nonFinalException);
+                    Assert.Equal(
+                        0,
+                        callCount);
+                    Assert.Equal(
+                        1,
+                        scope.UniqueIdCount);
+                    Assert.True(
+                        scope.ConnectedState);
+
+                    Exception finalException =
+                        Record.Exception(
+                            () => reflection.InvokeFinalDisconnect(
+                                secondId));
+
+                    Assert.Null(
+                        finalException);
+                    Assert.Equal(
+                        1,
+                        callCount);
+                    Assert.True(
+                        observedConnected.HasValue);
+                    Assert.False(
+                        observedConnected.Value);
+                    Assert.False(
+                        lockHeld);
+                    Assert.Equal(
+                        0,
+                        scope.UniqueIdCount);
+                    Assert.False(
+                        scope.ConnectedState);
+                }
+                finally
+                {
+                    remove.Invoke(
+                        null,
+                        new object[] { observingHandler });
+
+                    remove.Invoke(
+                        null,
+                        new object[] { throwingHandler });
+                }
+            }
+        }
         private static void AddStatusChangedHandler(
             DriverReflection reflection,
             Action handler)
