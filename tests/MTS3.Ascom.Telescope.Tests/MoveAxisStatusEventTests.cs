@@ -323,9 +323,9 @@ namespace MTS3.Ascom.Telescope.Tests
                 int incidentOrder = 0;
                 int moveAxisStateOrder = 0;
                 bool incidentLockHeld = true;
-                string observedCode = null;
-                string observedDetail = null;
-                string observedState = null;
+                string? observedCode = null;
+                string? observedDetail = null;
+                string? observedState = null;
 
                 Action<string, string> failingIncidentHandler =
                     (code, detail) =>
