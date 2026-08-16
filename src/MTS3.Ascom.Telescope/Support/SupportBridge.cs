@@ -10,10 +10,6 @@ namespace ASCOM.LocalServer.Support
     /// </summary>
     internal sealed class SupportBridge : IDisposable
     {
-        private const int InitialEventHistoryCapacity = 32;
-
-        private readonly SupportEventHistory eventHistory =
-            new SupportEventHistory(InitialEventHistoryCapacity);
         private readonly SupportStateProvider statusProvider;
         private readonly LatestWinsStatusPublisher statusPublisher;
         private readonly NamedPipeStatusTransport statusTransport;
@@ -193,20 +189,6 @@ namespace ASCOM.LocalServer.Support
             }
             catch
             {
-                try
-                {
-                    eventHistory.Add(
-                        new SupportEventRecord(
-                            DateTime.UtcNow,
-                            "Status",
-                            "PublicationFailed"));
-                }
-                catch
-                {
-                    // Diagnostic recording must never escape
-                    // into mount operation code.
-                }
-
                 // Support publication failure must never escape
                 // into mount operation code.
             }

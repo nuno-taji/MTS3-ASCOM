@@ -746,7 +746,7 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
-        public void Bridge_OwnsStatusPipelineAndEventHistory()
+        public void Bridge_OwnsOnlyStatusPipeline()
         {
             DriverReflection reflection =
                 DriverReflection.Load();
@@ -768,7 +768,6 @@ namespace MTS3.Ascom.Telescope.Tests
 
             string[] expectedNames =
             {
-                "eventHistory",
                 "statusProvider",
                 "statusPublisher",
                 "statusTransport"
@@ -801,101 +800,6 @@ namespace MTS3.Ascom.Telescope.Tests
                     reflection,
                     "statusTransport")
                     .FieldType);
-
-            Assert.Equal(
-                "ASCOM.LocalServer.Support.SupportEventHistory",
-                GetInstanceField(
-                    reflection,
-                    "eventHistory")
-                    .FieldType.FullName);
-        }
-
-        [Fact]
-        public void PublishCurrentStatusSafely_FailureRecordsOneEventAndDoesNotEscape()
-        {
-            DriverReflection reflection =
-                DriverReflection.Load();
-
-            using (TelescopeHardwareStateScope scope =
-                TelescopeHardwareStateScope.Create(reflection))
-            {
-                object bridge =
-                    CreateSupportBridge(
-                        reflection,
-                        CreatePipeName());
-
-                try
-                {
-                    object history =
-                        GetInstanceField(
-                            reflection,
-                            "eventHistory")
-                            .GetValue(bridge) ??
-                        throw new InvalidOperationException(
-                            "SupportBridge event history was null.");
-
-                    Assert.Empty(
-                        SnapshotEventHistory(history));
-
-                    scope.WriteHardwareField(
-                        TelescopeHardwareMembers.UniqueIds,
-                        null);
-
-                    DateTime beforeUtc =
-                        DateTime.UtcNow;
-
-                    Exception exception =
-                        Record.Exception(
-                            () => InvokePublishCurrentStatusSafely(
-                                reflection,
-                                bridge));
-
-                    DateTime afterUtc =
-                        DateTime.UtcNow;
-
-                    Assert.Null(
-                        exception);
-
-                    Array snapshot =
-                        SnapshotEventHistory(history);
-
-                    object record =
-                        Assert.Single(
-                            snapshot.Cast<object>());
-
-                    DateTime capturedUtc =
-                        ReadEventRecordProperty<DateTime>(
-                            record,
-                            "CapturedUtc");
-
-                    Assert.Equal(
-                        DateTimeKind.Utc,
-                        capturedUtc.Kind);
-                    Assert.InRange(
-                        capturedUtc,
-                        beforeUtc,
-                        afterUtc);
-                    Assert.Equal(
-                        "Status",
-                        ReadEventRecordProperty<string>(
-                            record,
-                            "Category"));
-                    Assert.Equal(
-                        "PublicationFailed",
-                        ReadEventRecordProperty<string>(
-                            record,
-                            "Code"));
-                    Assert.Null(
-                        ReadEventRecordProperty<object?>(
-                            record,
-                            "Detail"));
-                }
-                finally
-                {
-                    DisposeSupportBridge(
-                        bridge);
-                }
-            }
         }
 
         private static Type GetSupportBridgeType(
@@ -1076,67 +980,6 @@ namespace MTS3.Ascom.Telescope.Tests
                 field);
 
             return field!;
-        }
-
-        private static void InvokePublishCurrentStatusSafely(
-            DriverReflection reflection,
-            object bridge)
-        {
-            MethodInfo? method =
-                GetSupportBridgeType(reflection)
-                    .GetMethod(
-                        "PublishCurrentStatusSafely",
-                        BindingFlags.Instance |
-                        BindingFlags.NonPublic);
-
-            Assert.NotNull(
-                method);
-
-            method!.Invoke(
-                bridge,
-                null);
-        }
-
-        private static Array SnapshotEventHistory(
-            object history)
-        {
-            MethodInfo? method =
-                history.GetType().GetMethod(
-                    "Snapshot",
-                    BindingFlags.Instance |
-                    BindingFlags.NonPublic);
-
-            Assert.NotNull(
-                method);
-
-            return Assert.IsAssignableFrom<Array>(
-                method!.Invoke(
-                    history,
-                    null));
-        }
-
-        private static T ReadEventRecordProperty<T>(
-            object record,
-            string propertyName)
-        {
-            PropertyInfo? property =
-                record.GetType().GetProperty(
-                    propertyName,
-                    BindingFlags.Instance |
-                    BindingFlags.NonPublic);
-
-            Assert.NotNull(
-                property);
-
-            object? value =
-                property!.GetValue(record);
-
-            if (value == null)
-            {
-                return default!;
-            }
-
-            return Assert.IsType<T>(value);
         }
 
         private static void DisposeSupportBridge(
