@@ -708,6 +708,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool raiseSupportStatusChanged = false;
             string changedGotoState = null;
+            string changedMoveAxisState = null;
             bool? changedHardwareConnectionState = null;
 
             try
@@ -905,6 +906,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                                 slewTrackingState.ToString();
                         }
 
+                        if (previousMoveAxisState != moveAxisState)
+                        {
+                            changedMoveAxisState =
+                                moveAxisState.ToString();
+                        }
+
                         if (previousConnectedState != connectedState)
                         {
                             changedHardwareConnectionState =
@@ -927,6 +934,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     HardwareSupportDiagnosticEvents
                         .RaiseGotoStateChanged(
                             changedGotoState);
+                }
+
+                if (changedMoveAxisState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseMoveAxisStateChanged(
+                            changedMoveAxisState);
                 }
 
                 if (raiseSupportStatusChanged)
@@ -1021,6 +1035,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool raiseSupportStatusChanged = false;
             string changedGotoState = null;
+            string changedMoveAxisState = null;
 
             try
             {
@@ -1177,6 +1192,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             changedGotoState =
                                 slewTrackingState.ToString();
                         }
+
+                        if (previousMoveAxisState != moveAxisState)
+                        {
+                            changedMoveAxisState =
+                                moveAxisState.ToString();
+                        }
                     }
                 }
             }
@@ -1187,6 +1208,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     HardwareSupportDiagnosticEvents
                         .RaiseGotoStateChanged(
                             changedGotoState);
+                }
+
+                if (changedMoveAxisState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseMoveAxisStateChanged(
+                            changedMoveAxisState);
                 }
 
                 if (raiseSupportStatusChanged)
@@ -1692,6 +1720,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             double Rate)
         {
             bool raiseSupportStatusChanged = false;
+            string changedMoveAxisState = null;
 
             try
             {
@@ -1978,11 +2007,24 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         raiseSupportStatusChanged =
                             previousMoveAxisState != moveAxisState;
+
+                        if (previousMoveAxisState != moveAxisState)
+                        {
+                            changedMoveAxisState =
+                                moveAxisState.ToString();
+                        }
                     }
                 }
             }
             finally
             {
+                if (changedMoveAxisState != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseMoveAxisStateChanged(
+                            changedMoveAxisState);
+                }
+
                 if (raiseSupportStatusChanged)
                 {
                     HardwareSupportStatusEvents.Raise();
@@ -2808,6 +2850,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 bool raiseSupportStatusChanged = false;
                 string changedGotoState = null;
+                string changedMoveAxisState = null;
 
                 try
                 {
@@ -2881,6 +2924,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                                 changedGotoState =
                                     slewTrackingState.ToString();
                             }
+
+                            if (previousMoveAxisState != moveAxisState)
+                            {
+                                changedMoveAxisState =
+                                    moveAxisState.ToString();
+                            }
                         }
                     }
                 }
@@ -2891,6 +2940,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         HardwareSupportDiagnosticEvents
                             .RaiseGotoStateChanged(
                                 changedGotoState);
+                    }
+
+                    if (changedMoveAxisState != null)
+                    {
+                        HardwareSupportDiagnosticEvents
+                            .RaiseMoveAxisStateChanged(
+                                changedMoveAxisState);
                     }
 
                     if (raiseSupportStatusChanged)

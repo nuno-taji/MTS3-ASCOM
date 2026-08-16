@@ -13,6 +13,9 @@ namespace MTS3.Ascom.Telescope.Tests
         private const string HardwareSupportStatusEventsTypeName =
             "ASCOM.LocalServer.Support.HardwareSupportStatusEvents";
 
+        private const string HardwareSupportDiagnosticEventsTypeName =
+            "ASCOM.LocalServer.Support.HardwareSupportDiagnosticEvents";
+
         [Fact]
         public void NoOperation_WhenMoveAxisStateIsUnchanged_DoesNotRaise()
         {
@@ -80,6 +83,60 @@ namespace MTS3.Ascom.Telescope.Tests
                 finally
                 {
                     RemoveStatusChangedHandler(context.Reflection, handler);
+                }
+            }
+        }
+
+        [Fact]
+        public void SuccessfulStart_WhenStateChanges_RaisesMoveAxisDiagnosticOnceOutsideLock()
+        {
+            using (var context = new DriverTestContext())
+            {
+                EnqueueStartPrefix(context.Fake);
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    Lx200Commands.MoveEast);
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int callCount = 0;
+                bool lockHeld = true;
+                string observedState = null;
+
+                Action<string> handler = state =>
+                {
+                    callCount++;
+                    lockHeld = Monitor.IsEntered(connectionLock);
+                    observedState = state;
+                };
+
+                AddMoveAxisStateChangedHandler(
+                    context.Reflection,
+                    handler);
+
+                try
+                {
+                    context.Reflection.InvokeMoveAxis(
+                        Guid.NewGuid(),
+                        "axisPrimary",
+                        MoveAxisRatePolicy.SupportedRateDegreesPerSecond);
+
+                    Assert.Equal(1, callCount);
+                    Assert.False(lockHeld);
+                    Assert.Equal(
+                        "PrimaryPositive",
+                        observedState);
+                    Assert.Equal(
+                        MoveAxisState.PrimaryPositive,
+                        context.Scope.MoveAxisState);
+                }
+                finally
+                {
+                    RemoveMoveAxisStateChangedHandler(
+                        context.Reflection,
+                        handler);
                 }
             }
         }
@@ -267,6 +324,54 @@ namespace MTS3.Ascom.Telescope.Tests
             fake.EnqueueResult(
                 TransportOperationKind.Send,
                 Lx200Commands.SelectFindSpeed);
+        }
+
+        private static void AddMoveAxisStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetMoveAxisStateChangedAccessor(
+                    reflection,
+                    true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveMoveAxisStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetMoveAxisStateChangedAccessor(
+                    reflection,
+                    false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetMoveAxisStateChangedAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType = reflection.DriverAssembly.GetType(
+                HardwareSupportDiagnosticEventsTypeName,
+                true);
+
+            EventInfo moveAxisStateChanged = eventType.GetEvent(
+                "MoveAxisStateChanged",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(moveAxisStateChanged);
+
+            MethodInfo accessor =
+                add
+                    ? moveAxisStateChanged.GetAddMethod(true)
+                    : moveAxisStateChanged.GetRemoveMethod(true);
+
+            Assert.NotNull(accessor);
+
+            return accessor;
         }
 
         private static void AddStatusChangedHandler(

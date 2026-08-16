@@ -67,6 +67,9 @@ namespace ASCOM.LocalServer.Support
             HardwareSupportDiagnosticEvents.GotoStateChanged -=
                 RecordGotoStateChanged;
 
+            HardwareSupportDiagnosticEvents.MoveAxisStateChanged -=
+                RecordMoveAxisStateChanged;
+
             HardwareSupportStatusEvents.StatusChanged -=
                 PublishCurrentStatusSafely;
 
@@ -186,6 +189,9 @@ namespace ASCOM.LocalServer.Support
 
             HardwareSupportDiagnosticEvents.GotoStateChanged +=
                 RecordGotoStateChanged;
+
+            HardwareSupportDiagnosticEvents.MoveAxisStateChanged +=
+                RecordMoveAxisStateChanged;
         }
 
         private void RecordHardwareConnectionChanged(
@@ -205,6 +211,16 @@ namespace ASCOM.LocalServer.Support
                 new SupportEventRecord(
                     DateTime.UtcNow,
                     "GOTO",
+                    state));
+        }
+
+        private void RecordMoveAxisStateChanged(
+            string state)
+        {
+            eventHistory.Add(
+                new SupportEventRecord(
+                    DateTime.UtcNow,
+                    "MoveAxis",
                     state));
         }
 

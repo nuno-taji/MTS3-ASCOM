@@ -164,6 +164,60 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void ActiveMoveAxis_WhenAbortSlewChangesState_RaisesMoveAxisDiagnosticOnceOutsideLock()
+        {
+            using (var context = new DriverTestContext())
+            {
+                context.Scope.WriteMoveAxisState(
+                    MoveAxisState.PrimaryPositive);
+
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    Lx200Commands.StopAllMotion);
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int callCount = 0;
+                bool lockHeld = true;
+                string? observedState = null;
+
+                Action<string> handler = state =>
+                {
+                    callCount++;
+                    lockHeld = Monitor.IsEntered(
+                        connectionLock);
+                    observedState = state;
+                };
+
+                AddMoveAxisStateChangedHandler(
+                    context.Reflection,
+                    handler);
+
+                try
+                {
+                    context.Reflection.InvokeAbortSlew();
+
+                    Assert.Equal(1, callCount);
+                    Assert.False(lockHeld);
+                    Assert.Equal(
+                        "PrimaryStopping",
+                        observedState);
+                    Assert.Equal(
+                        MoveAxisState.PrimaryStopping,
+                        context.Scope.MoveAxisState);
+                }
+                finally
+                {
+                    RemoveMoveAxisStateChangedHandler(
+                        context.Reflection,
+                        handler);
+                }
+            }
+        }
+
+        [Fact]
         public void ActiveGotoAndMoveAxis_WhenBothStatesChange_RaisesOnce()
         {
             using (var context = new DriverTestContext())
@@ -278,6 +332,54 @@ namespace MTS3.Ascom.Telescope.Tests
                 add
                     ? gotoStateChanged.GetAddMethod(true)
                     : gotoStateChanged.GetRemoveMethod(true);
+
+            Assert.NotNull(accessor);
+
+            return accessor;
+        }
+
+        private static void AddMoveAxisStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetMoveAxisStateChangedAccessor(
+                reflection,
+                true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveMoveAxisStateChangedHandler(
+            DriverReflection reflection,
+            Action<string> handler)
+        {
+            GetMoveAxisStateChangedAccessor(
+                reflection,
+                false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetMoveAxisStateChangedAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType = reflection.DriverAssembly.GetType(
+                HardwareSupportDiagnosticEventsTypeName,
+                true);
+
+            EventInfo moveAxisStateChanged = eventType.GetEvent(
+                "MoveAxisStateChanged",
+                BindingFlags.NonPublic | BindingFlags.Static);
+
+            Assert.NotNull(moveAxisStateChanged);
+
+            MethodInfo accessor =
+                add
+                    ? moveAxisStateChanged.GetAddMethod(true)
+                    : moveAxisStateChanged.GetRemoveMethod(true);
 
             Assert.NotNull(accessor);
 

@@ -960,6 +960,101 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void PipelineStartupFailure_DiagnosticHistoryStillRecordsMoveAxisEventsAndDisposeUnsubscribes()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            string pipeName =
+                CreatePipeName();
+
+            using (var blocker =
+                new NamedPipeServerStream(
+                    pipeName,
+                    PipeDirection.InOut,
+                    1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous))
+            {
+                object bridge =
+                    CreateSupportBridge(
+                        reflection,
+                        pipeName);
+
+                object history =
+                    GetInstanceField(
+                        reflection,
+                        "eventHistory")
+                        .GetValue(bridge) ??
+                    throw new InvalidOperationException(
+                        "SupportBridge event history was null.");
+
+                try
+                {
+                    Assert.Equal(
+                        0,
+                        CountStatusChangedSubscriptions(
+                            reflection,
+                            bridge));
+
+                    Assert.Empty(
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>());
+
+                    RaiseMoveAxisStateChanged(
+                        reflection,
+                        "PrimaryPositive");
+
+                    object[] records =
+                        SnapshotEventHistory(
+                            history)
+                            .Cast<object>()
+                            .ToArray();
+
+                    Assert.Equal(
+                        1,
+                        records.Length);
+
+                    Assert.Equal(
+                        "MoveAxis",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Category"));
+
+                    Assert.Equal(
+                        "PrimaryPositive",
+                        ReadEventRecordProperty<string>(
+                            records[0],
+                            "Code"));
+
+                    Assert.Null(
+                        ReadEventRecordProperty<object>(
+                            records[0],
+                            "Detail"));
+
+                    DisposeSupportBridge(
+                        bridge);
+
+                    RaiseMoveAxisStateChanged(
+                        reflection,
+                        "PrimaryStopping");
+
+                    Assert.Equal(
+                        1,
+                        SnapshotEventHistory(
+                            history)
+                            .Length);
+                }
+                finally
+                {
+                    DisposeSupportBridge(
+                        bridge);
+                }
+            }
+        }
+
+        [Fact]
         public void Bridge_OwnsStatusPipelineAndEventHistory()
         {
             DriverReflection reflection =
@@ -1248,6 +1343,29 @@ namespace MTS3.Ascom.Telescope.Tests
             raise.Invoke(
                 null,
                 new object[] { connected });
+        }
+
+        private static void RaiseMoveAxisStateChanged(
+            DriverReflection reflection,
+            string state)
+        {
+            Type eventType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportDiagnosticEventsTypeName,
+                    true);
+
+            MethodInfo raise =
+                eventType.GetMethod(
+                    "RaiseMoveAxisStateChanged",
+                    BindingFlags.Static |
+                    BindingFlags.NonPublic);
+
+            Assert.NotNull(
+                raise);
+
+            raise.Invoke(
+                null,
+                new object[] { state });
         }
 
         private static Array SnapshotEventHistory(

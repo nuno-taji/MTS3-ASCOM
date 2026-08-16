@@ -85,5 +85,32 @@ namespace ASCOM.LocalServer.Support
                 }
             }
         }
+
+        internal static event Action<string> MoveAxisStateChanged;
+
+        internal static void RaiseMoveAxisStateChanged(
+            string state)
+        {
+            Action<string> handlers =
+                MoveAxisStateChanged;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Action<string> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(state);
+                }
+                catch
+                {
+                    // Diagnostic notification failure must never escape
+                    // into mount operation code.
+                }
+            }
+        }
     }
 }
