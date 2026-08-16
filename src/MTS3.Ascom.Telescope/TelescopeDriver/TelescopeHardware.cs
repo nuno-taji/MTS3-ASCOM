@@ -2452,6 +2452,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             bool slewStarted;
             bool raiseSupportStatusChanged = false;
             string changedGotoState = null;
+            string incidentDetail = null;
 
             try
             {
@@ -2482,7 +2483,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             StartEquatorialSlewToCoordinates(
                                 RightAscension,
                                 Declination,
-                                "SlewToCoordinates");
+                                "SlewToCoordinates",
+                                ref incidentDetail);
                     }
                     finally
                     {
@@ -2499,6 +2501,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
             finally
             {
+                if (incidentDetail != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseIncidentOccurred(
+                            "GotoStartFailedOrUncertain",
+                            incidentDetail);
+                }
+
                 if (changedGotoState != null)
                 {
                     HardwareSupportDiagnosticEvents
@@ -2535,6 +2545,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool raiseSupportStatusChanged = false;
             string changedGotoState = null;
+            string incidentDetail = null;
 
             try
             {
@@ -2564,7 +2575,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         StartEquatorialSlewToCoordinates(
                             RightAscension,
                             Declination,
-                            "SlewToCoordinatesAsync");
+                            "SlewToCoordinatesAsync",
+                            ref incidentDetail);
                     }
                     finally
                     {
@@ -2581,6 +2593,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
             finally
             {
+                if (incidentDetail != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseIncidentOccurred(
+                            "GotoStartFailedOrUncertain",
+                            incidentDetail);
+                }
+
                 if (changedGotoState != null)
                 {
                     HardwareSupportDiagnosticEvents
@@ -2604,7 +2624,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static bool StartEquatorialSlewToCoordinates(
             double rightAscension,
             double declination,
-            string operationName)
+            string operationName,
+            ref string incidentDetail)
         {
             // Validate both coordinates before writing either one
             // to the MTS-3.
@@ -2657,7 +2678,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             bool slewStarted =
                 StartEquatorialSlewTracking(
                     rightAscension,
-                    declination);
+                    declination,
+                    ref incidentDetail);
 
             if (slewStarted)
             {
@@ -2722,6 +2744,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             bool slewStarted;
             bool raiseSupportStatusChanged = false;
             string changedGotoState = null;
+            string incidentDetail = null;
 
             try
             {
@@ -2770,7 +2793,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             StartEquatorialSlewToCoordinates(
                                 targetRightAscension,
                                 targetDeclination,
-                                "SlewToTarget");
+                                "SlewToTarget",
+                                ref incidentDetail);
                     }
                     finally
                     {
@@ -2787,6 +2811,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
             finally
             {
+                if (incidentDetail != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseIncidentOccurred(
+                            "GotoStartFailedOrUncertain",
+                            incidentDetail);
+                }
+
                 if (changedGotoState != null)
                 {
                     HardwareSupportDiagnosticEvents
@@ -2822,6 +2854,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             bool raiseSupportStatusChanged = false;
             string changedGotoState = null;
+            string incidentDetail = null;
 
             try
             {
@@ -2869,7 +2902,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         StartEquatorialSlewToCoordinates(
                             targetRightAscension,
                             targetDeclination,
-                            "SlewToTargetAsync");
+                            "SlewToTargetAsync",
+                            ref incidentDetail);
                     }
                     finally
                     {
@@ -2886,6 +2920,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
             finally
             {
+                if (incidentDetail != null)
+                {
+                    HardwareSupportDiagnosticEvents
+                        .RaiseIncidentOccurred(
+                            "GotoStartFailedOrUncertain",
+                            incidentDetail);
+                }
+
                 if (changedGotoState != null)
                 {
                     HardwareSupportDiagnosticEvents
@@ -3441,7 +3483,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         private static bool StartEquatorialSlewTracking(
             double targetRightAscension,
-            double targetDeclination)
+            double targetDeclination,
+            ref string incidentDetail)
         {
             if (slewTrackingState != SlewTrackingState.Idle ||
                 moveAxisState != MoveAxisState.Idle)
@@ -3509,6 +3552,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         protocol.StopAllMotion();
 
+                        incidentDetail =
+                            "SafetyStopCommandSent";
+
                         slewTrackingState =
                             SlewTrackingState.Stopping;
 
@@ -3531,6 +3577,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     }
                     catch (Exception stopException)
                     {
+                        incidentDetail =
+                            "SafetyStopCommandFailed";
+
                         try
                         {
                             LogMessage(

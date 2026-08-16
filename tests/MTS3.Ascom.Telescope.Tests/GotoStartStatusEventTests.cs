@@ -308,6 +308,217 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Theory]
+        [InlineData(
+            "SlewToCoordinates",
+            true,
+            "SafetyStopCommandSent",
+            "Stopping")]
+        [InlineData(
+            "SlewToCoordinates",
+            false,
+            "SafetyStopCommandFailed",
+            "Starting")]
+        [InlineData(
+            "SlewToCoordinatesAsync",
+            true,
+            "SafetyStopCommandSent",
+            "Stopping")]
+        [InlineData(
+            "SlewToCoordinatesAsync",
+            false,
+            "SafetyStopCommandFailed",
+            "Starting")]
+        [InlineData(
+            "SlewToTarget",
+            true,
+            "SafetyStopCommandSent",
+            "Stopping")]
+        [InlineData(
+            "SlewToTarget",
+            false,
+            "SafetyStopCommandFailed",
+            "Starting")]
+        [InlineData(
+            "SlewToTargetAsync",
+            true,
+            "SafetyStopCommandSent",
+            "Stopping")]
+        [InlineData(
+            "SlewToTargetAsync",
+            false,
+            "SafetyStopCommandFailed",
+            "Starting")]
+        public void StartSlewFailure_RaisesIncidentOnceOutsideLockBeforeGotoStateForEveryPublicBoundary(
+            string operationName,
+            bool safetyStopSucceeds,
+            string expectedDetail,
+            string expectedState)
+        {
+            using (var context = new DriverTestContext())
+            {
+                if (operationName == "SlewToTarget" ||
+                    operationName == "SlewToTargetAsync")
+                {
+                    EnqueueStoredTargetRead(
+                        context.Fake);
+                }
+
+                EnqueueCoordinateStartPrefix(
+                    context.Fake);
+
+                var startFailure =
+                    new InvalidOperationException(
+                        "scripted GOTO start failure");
+
+                context.Fake.EnqueueException(
+                    TransportOperationKind.SendAndReadSingleCharacterOrTerminated,
+                    Lx200Commands.StartSlew,
+                    startFailure);
+
+                if (safetyStopSucceeds)
+                {
+                    context.Fake.EnqueueResult(
+                        TransportOperationKind.Send,
+                        Lx200Commands.StopAllMotion);
+                }
+                else
+                {
+                    context.Fake.EnqueueException(
+                        TransportOperationKind.Send,
+                        Lx200Commands.StopAllMotion,
+                        new InvalidOperationException(
+                            "scripted GOTO safety stop failure"));
+                }
+
+                object connectionLock =
+                    context.Reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int incidentCallCount = 0;
+                int gotoStateCallCount = 0;
+                int nextOrder = 0;
+                int incidentOrder = 0;
+                int gotoStateOrder = 0;
+                bool incidentLockHeld = true;
+                string? observedCode = null;
+                string? observedDetail = null;
+                string? observedState = null;
+
+                Action<string, string> failingIncidentHandler =
+                    (code, detail) =>
+                    {
+                        throw new InvalidOperationException(
+                            "scripted Incident subscriber failure");
+                    };
+
+                Action<string, string> incidentHandler =
+                    (code, detail) =>
+                    {
+                        incidentCallCount++;
+
+                        incidentLockHeld =
+                            Monitor.IsEntered(
+                                connectionLock);
+
+                        incidentOrder =
+                            ++nextOrder;
+
+                        observedCode =
+                            code;
+
+                        observedDetail =
+                            detail;
+                    };
+
+                Action<string> gotoStateHandler =
+                    state =>
+                    {
+                        gotoStateCallCount++;
+
+                        gotoStateOrder =
+                            ++nextOrder;
+
+                        observedState =
+                            state;
+                    };
+
+                AddIncidentOccurredHandler(
+                    context.Reflection,
+                    failingIncidentHandler);
+
+                AddIncidentOccurredHandler(
+                    context.Reflection,
+                    incidentHandler);
+
+                AddGotoStateChangedHandler(
+                    context.Reflection,
+                    gotoStateHandler);
+
+                try
+                {
+                    Exception actual =
+                        Record.Exception(
+                            () => InvokeGotoBoundary(
+                                context.Reflection,
+                                operationName));
+
+                    Assert.Same(
+                        startFailure,
+                        actual);
+
+                    Assert.Equal(
+                        1,
+                        incidentCallCount);
+
+                    Assert.Equal(
+                        1,
+                        gotoStateCallCount);
+
+                    Assert.False(
+                        incidentLockHeld);
+
+                    Assert.Equal(
+                        1,
+                        incidentOrder);
+
+                    Assert.Equal(
+                        2,
+                        gotoStateOrder);
+
+                    Assert.Equal(
+                        "GotoStartFailedOrUncertain",
+                        observedCode);
+
+                    Assert.Equal(
+                        expectedDetail,
+                        observedDetail);
+
+                    Assert.Equal(
+                        expectedState,
+                        observedState);
+
+                    Assert.Equal(
+                        expectedState,
+                        context.Scope.SlewTrackingStateName);
+                }
+                finally
+                {
+                    RemoveGotoStateChangedHandler(
+                        context.Reflection,
+                        gotoStateHandler);
+
+                    RemoveIncidentOccurredHandler(
+                        context.Reflection,
+                        incidentHandler);
+
+                    RemoveIncidentOccurredHandler(
+                        context.Reflection,
+                        failingIncidentHandler);
+                }
+            }
+        }
+
         [Fact]
         public void KnownStartRejection_WhenStateRemainsIdle_DoesNotRaise()
         {
@@ -368,6 +579,40 @@ namespace MTS3.Ascom.Telescope.Tests
                 {
                     RemoveStatusChangedHandler(context.Reflection, handler);
                 }
+            }
+        }
+
+        private static void InvokeGotoBoundary(
+            DriverReflection reflection,
+            string operationName)
+        {
+            switch (operationName)
+            {
+                case "SlewToCoordinates":
+                    InvokeSlewToCoordinates(
+                        reflection);
+                    return;
+
+                case "SlewToCoordinatesAsync":
+                    InvokeSlewToCoordinatesAsync(
+                        reflection);
+                    return;
+
+                case "SlewToTarget":
+                    InvokeSlewToTarget(
+                        reflection);
+                    return;
+
+                case "SlewToTargetAsync":
+                    InvokeSlewToTargetAsync(
+                        reflection);
+                    return;
+
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        nameof(operationName),
+                        operationName,
+                        "Unknown GOTO public boundary.");
             }
         }
 
@@ -489,6 +734,59 @@ namespace MTS3.Ascom.Telescope.Tests
                 TransportOperationKind.SendAndReadTerminated,
                 Lx200Commands.GetDeclination,
                 "+20*00:00");
+        }
+
+        private static void AddIncidentOccurredHandler(
+            DriverReflection reflection,
+            Action<string, string> handler)
+        {
+            GetIncidentOccurredAccessor(
+                    reflection,
+                    true)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static void RemoveIncidentOccurredHandler(
+            DriverReflection reflection,
+            Action<string, string> handler)
+        {
+            GetIncidentOccurredAccessor(
+                    reflection,
+                    false)
+                .Invoke(
+                    null,
+                    new object[] { handler });
+        }
+
+        private static MethodInfo GetIncidentOccurredAccessor(
+            DriverReflection reflection,
+            bool add)
+        {
+            Type eventType =
+                reflection.DriverAssembly.GetType(
+                    HardwareSupportDiagnosticEventsTypeName,
+                    true);
+
+            EventInfo incidentOccurred =
+                eventType.GetEvent(
+                    "IncidentOccurred",
+                    BindingFlags.NonPublic |
+                    BindingFlags.Static);
+
+            Assert.NotNull(
+                incidentOccurred);
+
+            MethodInfo accessor =
+                add
+                    ? incidentOccurred.GetAddMethod(true)
+                    : incidentOccurred.GetRemoveMethod(true);
+
+            Assert.NotNull(
+                accessor);
+
+            return accessor;
         }
 
         private static void AddGotoStateChangedHandler(
