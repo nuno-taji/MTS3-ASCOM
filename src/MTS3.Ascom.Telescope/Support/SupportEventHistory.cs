@@ -209,6 +209,65 @@ namespace ASCOM.LocalServer.Support
             }
         }
 
+        internal SupportEventContext[] SnapshotAfterIncident(
+            SupportEventRecord incident)
+        {
+            if (incident == null)
+            {
+                throw new ArgumentNullException(nameof(incident));
+            }
+
+            lock (syncRoot)
+            {
+                int oldestIndex =
+                    count == records.Length ? nextIndex : 0;
+
+                int incidentIndex = -1;
+
+                for (int index = 0; index < count; index++)
+                {
+                    SupportEventRecord record =
+                        records[(oldestIndex + index) % records.Length];
+
+                    if (ReferenceEquals(record, incident))
+                    {
+                        incidentIndex = index;
+                        break;
+                    }
+                }
+
+                if (incidentIndex < 0)
+                {
+                    return null;
+                }
+
+                int afterCount =
+                    count - incidentIndex - 1;
+
+                var snapshot =
+                    new SupportEventContext[afterCount];
+
+                for (int index = 0; index < afterCount; index++)
+                {
+                    SupportEventRecord record =
+                        records[
+                            (oldestIndex +
+                             incidentIndex +
+                             index +
+                             1) % records.Length];
+
+                    snapshot[index] =
+                        new SupportEventContext(
+                            record.CapturedUtc,
+                            record.Category,
+                            record.Code,
+                            record.Detail);
+                }
+
+                return snapshot;
+            }
+        }
+
         internal SupportEventRecord[] Snapshot()
         {
             lock (syncRoot)

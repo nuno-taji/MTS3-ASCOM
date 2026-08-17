@@ -294,6 +294,130 @@ namespace MTS3.Ascom.Telescope.Tests
                 "first");
         }
 
+        [Fact]
+        public void SnapshotAfterIncident_ReturnsFollowingEventsInOrder()
+        {
+            object history = CreateHistory(5);
+
+            Add(history, CreateRecord(1, "Connection", "before"));
+            AddIncident(history, 2, "incident");
+
+            object incident =
+                Snapshot(history).GetValue(1)!;
+
+            Add(history, CreateRecord(3, "GOTO", "Stopping"));
+            Add(history, CreateRecord(4, "GOTO", "Idle"));
+            Add(history, CreateRecord(5, "Connection", "Disconnected"));
+
+            Array afterIncident =
+                Assert.IsAssignableFrom<Array>(
+                    SnapshotAfterIncident(
+                        history,
+                        incident));
+
+            Assert.Equal(3, afterIncident.Length);
+            AssertRecord(
+                afterIncident.GetValue(0)!,
+                3,
+                "GOTO",
+                "Stopping");
+            AssertRecord(
+                afterIncident.GetValue(1)!,
+                4,
+                "GOTO",
+                "Idle");
+            AssertRecord(
+                afterIncident.GetValue(2)!,
+                5,
+                "Connection",
+                "Disconnected");
+        }
+
+        [Fact]
+        public void SnapshotAfterIncident_RetainedIncidentAfterWrap_ReturnsAllFollowingEvents()
+        {
+            object history = CreateHistory(4);
+
+            Add(history, CreateRecord(1, "Connection", "before"));
+            AddIncident(history, 2, "incident");
+
+            object incident =
+                Snapshot(history).GetValue(1)!;
+
+            Add(history, CreateRecord(3, "GOTO", "Stopping"));
+            Add(history, CreateRecord(4, "GOTO", "Idle"));
+
+            // Overwrite only the event that preceded the Incident.
+            Add(history, CreateRecord(5, "Connection", "Disconnected"));
+
+            Array current = Snapshot(history);
+
+            Assert.Same(
+                incident,
+                current.GetValue(0));
+
+            Array afterIncident =
+                Assert.IsAssignableFrom<Array>(
+                    SnapshotAfterIncident(
+                        history,
+                        incident));
+
+            Assert.Equal(3, afterIncident.Length);
+            AssertRecord(
+                afterIncident.GetValue(0)!,
+                3,
+                "GOTO",
+                "Stopping");
+            AssertRecord(
+                afterIncident.GetValue(1)!,
+                4,
+                "GOTO",
+                "Idle");
+            AssertRecord(
+                afterIncident.GetValue(2)!,
+                5,
+                "Connection",
+                "Disconnected");
+        }
+
+        [Fact]
+        public void SnapshotAfterIncident_LatestIncident_ReturnsEmptyArray()
+        {
+            object history = CreateHistory(3);
+
+            AddIncident(history, 1, "incident");
+
+            object incident =
+                Snapshot(history).GetValue(0)!;
+
+            Array afterIncident =
+                Assert.IsAssignableFrom<Array>(
+                    SnapshotAfterIncident(
+                        history,
+                        incident));
+
+            Assert.Empty(afterIncident);
+        }
+
+        [Fact]
+        public void SnapshotAfterIncident_OverwrittenIncident_ReturnsNull()
+        {
+            object history = CreateHistory(2);
+
+            AddIncident(history, 1, "incident");
+
+            object incident =
+                Snapshot(history).GetValue(0)!;
+
+            Add(history, CreateRecord(2, "GOTO", "Stopping"));
+            Add(history, CreateRecord(3, "GOTO", "Idle"));
+
+            Assert.Null(
+                SnapshotAfterIncident(
+                    history,
+                    incident));
+        }
+
         private static object CreateHistory(int capacity)
         {
             return RequireConstructor(
@@ -369,6 +493,19 @@ namespace MTS3.Ascom.Telescope.Tests
                     "incident-detail-" + marker,
                     null
                 });
+        }
+
+        private static object? SnapshotAfterIncident(
+            object history,
+            object incident)
+        {
+            MethodInfo method = RequireMethod(
+                EventHistoryType,
+                "SnapshotAfterIncident");
+
+            return method.Invoke(
+                history,
+                new[] { incident });
         }
 
         private static Array Snapshot(object history)
