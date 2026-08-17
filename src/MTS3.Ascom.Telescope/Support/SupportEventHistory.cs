@@ -9,6 +9,21 @@ namespace ASCOM.LocalServer.Support
             string category,
             string code,
             string detail = null)
+            : this(
+                capturedUtc,
+                category,
+                code,
+                detail,
+                null)
+        {
+        }
+
+        internal SupportEventRecord(
+            DateTime capturedUtc,
+            string category,
+            string code,
+            string detail,
+            StatusSnapshot statusAtIncident)
         {
             if (string.IsNullOrWhiteSpace(category))
             {
@@ -28,6 +43,7 @@ namespace ASCOM.LocalServer.Support
             Category = category;
             Code = code;
             Detail = detail;
+            StatusAtIncident = statusAtIncident;
         }
 
         internal DateTime CapturedUtc { get; }
@@ -37,6 +53,8 @@ namespace ASCOM.LocalServer.Support
         internal string Code { get; }
 
         internal string Detail { get; }
+
+        internal StatusSnapshot StatusAtIncident { get; }
     }
 
     internal sealed class SupportEventHistory

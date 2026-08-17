@@ -234,12 +234,26 @@ namespace ASCOM.LocalServer.Support
             string code,
             string detail)
         {
+            DateTime capturedUtc = DateTime.UtcNow;
+            StatusSnapshot statusAtIncident = null;
+
+            try
+            {
+                statusAtIncident =
+                    new SupportStateProvider().CaptureStatus();
+            }
+            catch
+            {
+                // Incident history must survive status capture failure.
+            }
+
             eventHistory.Add(
                 new SupportEventRecord(
-                    DateTime.UtcNow,
+                    capturedUtc,
                     "Incident",
                     code,
-                    detail));
+                    detail,
+                    statusAtIncident));
         }
 
         private void SubscribeToStatusChanges()

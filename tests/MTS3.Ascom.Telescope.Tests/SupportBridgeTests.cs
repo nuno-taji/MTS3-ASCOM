@@ -1129,6 +1129,19 @@ namespace MTS3.Ascom.Telescope.Tests
                             records[0],
                             "Detail"));
 
+                    PropertyInfo statusAtIncidentProperty =
+                        records[0].GetType().GetProperty(
+                            "StatusAtIncident",
+                            BindingFlags.Instance |
+                            BindingFlags.Public |
+                            BindingFlags.NonPublic) ??
+                        throw new InvalidOperationException(
+                            "StatusAtIncident property was not found.");
+
+                    Assert.NotNull(
+                        statusAtIncidentProperty.GetValue(
+                            records[0]));
+
                     DisposeSupportBridge(
                         bridge);
 
