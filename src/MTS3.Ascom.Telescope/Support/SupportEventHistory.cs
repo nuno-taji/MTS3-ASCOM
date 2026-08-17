@@ -2,8 +2,32 @@ using System;
 
 namespace ASCOM.LocalServer.Support
 {
+    internal sealed class SupportEventContext
+    {
+        internal SupportEventContext(
+            DateTime capturedUtc,
+            string category,
+            string code,
+            string detail)
+        {
+            CapturedUtc = capturedUtc;
+            Category = category;
+            Code = code;
+            Detail = detail;
+        }
+
+        internal DateTime CapturedUtc { get; }
+
+        internal string Category { get; }
+
+        internal string Code { get; }
+
+        internal string Detail { get; }
+    }
+
     internal sealed class SupportEventRecord
     {
+        private readonly SupportEventContext[] beforeIncident;
         internal SupportEventRecord(
             DateTime capturedUtc,
             string category,
@@ -24,6 +48,23 @@ namespace ASCOM.LocalServer.Support
             string code,
             string detail,
             StatusSnapshot statusAtIncident)
+            : this(
+                capturedUtc,
+                category,
+                code,
+                detail,
+                statusAtIncident,
+                null)
+        {
+        }
+
+        internal SupportEventRecord(
+            DateTime capturedUtc,
+            string category,
+            string code,
+            string detail,
+            StatusSnapshot statusAtIncident,
+            SupportEventContext[] beforeIncident)
         {
             if (string.IsNullOrWhiteSpace(category))
             {
@@ -44,6 +85,10 @@ namespace ASCOM.LocalServer.Support
             Code = code;
             Detail = detail;
             StatusAtIncident = statusAtIncident;
+            this.beforeIncident =
+                beforeIncident == null
+                    ? null
+                    : (SupportEventContext[])beforeIncident.Clone();
         }
 
         internal DateTime CapturedUtc { get; }
@@ -55,6 +100,16 @@ namespace ASCOM.LocalServer.Support
         internal string Detail { get; }
 
         internal StatusSnapshot StatusAtIncident { get; }
+
+        internal SupportEventContext[] BeforeIncident
+        {
+            get
+            {
+                return beforeIncident == null
+                    ? null
+                    : (SupportEventContext[])beforeIncident.Clone();
+            }
+        }
     }
 
     internal sealed class SupportEventHistory
@@ -86,13 +141,71 @@ namespace ASCOM.LocalServer.Support
 
             lock (syncRoot)
             {
-                records[nextIndex] = record;
-                nextIndex = (nextIndex + 1) % records.Length;
+                AddCore(record);
+            }
+        }
 
-                if (count < records.Length)
+        internal void AddIncident(
+            DateTime capturedUtc,
+            string code,
+            string detail,
+            StatusSnapshot statusAtIncident)
+        {
+            lock (syncRoot)
+            {
+                SupportEventContext[] beforeIncident = null;
+
+                try
                 {
-                    count++;
+                    beforeIncident = CaptureContextCore();
                 }
+                catch
+                {
+                    // Before-Incident capture failure must not
+                    // suppress the Incident itself.
+                }
+
+                AddCore(
+                    new SupportEventRecord(
+                        capturedUtc,
+                        "Incident",
+                        code,
+                        detail,
+                        statusAtIncident,
+                        beforeIncident));
+            }
+        }
+
+        private SupportEventContext[] CaptureContextCore()
+        {
+            var snapshot = new SupportEventContext[count];
+            int oldestIndex =
+                count == records.Length ? nextIndex : 0;
+
+            for (int index = 0; index < count; index++)
+            {
+                SupportEventRecord record =
+                    records[(oldestIndex + index) % records.Length];
+
+                snapshot[index] =
+                    new SupportEventContext(
+                        record.CapturedUtc,
+                        record.Category,
+                        record.Code,
+                        record.Detail);
+            }
+
+            return snapshot;
+        }
+
+        private void AddCore(SupportEventRecord record)
+        {
+            records[nextIndex] = record;
+            nextIndex = (nextIndex + 1) % records.Length;
+
+            if (count < records.Length)
+            {
+                count++;
             }
         }
 

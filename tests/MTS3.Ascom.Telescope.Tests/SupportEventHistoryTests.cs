@@ -174,6 +174,126 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void AddIncident_CapturesHistoryBeforeAppend()
+        {
+            object history = CreateHistory(3);
+
+            Add(history, CreateRecord(1, "Connection", "first"));
+            Add(history, CreateRecord(2, "GOTO", "second"));
+            Add(history, CreateRecord(3, "MoveAxis", "third"));
+
+            AddIncident(
+                history,
+                4,
+                "incident");
+
+            Array snapshot = Snapshot(history);
+
+            Assert.Equal(
+                "second",
+                ReadProperty<string>(
+                    snapshot.GetValue(0)!,
+                    "Code"));
+            Assert.Equal(
+                "third",
+                ReadProperty<string>(
+                    snapshot.GetValue(1)!,
+                    "Code"));
+            Assert.Equal(
+                "incident",
+                ReadProperty<string>(
+                    snapshot.GetValue(2)!,
+                    "Code"));
+
+            Assert.Null(
+                ReadPropertyValue(
+                    snapshot.GetValue(0)!,
+                    "BeforeIncident"));
+
+            Array beforeIncident =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        snapshot.GetValue(2)!,
+                        "BeforeIncident"));
+
+            Assert.Equal(3, beforeIncident.Length);
+            AssertRecord(
+                beforeIncident.GetValue(0)!,
+                1,
+                "Connection",
+                "first");
+            AssertRecord(
+                beforeIncident.GetValue(1)!,
+                2,
+                "GOTO",
+                "second");
+            AssertRecord(
+                beforeIncident.GetValue(2)!,
+                3,
+                "MoveAxis",
+                "third");
+        }
+
+        [Fact]
+        public void AddIncident_EmptyHistory_CapturesEmptyBeforeIncident()
+        {
+            object history = CreateHistory(3);
+
+            AddIncident(
+                history,
+                1,
+                "incident");
+
+            Array snapshot = Snapshot(history);
+            Assert.Single(snapshot);
+
+            Array beforeIncident =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        snapshot.GetValue(0)!,
+                        "BeforeIncident"));
+
+            Assert.Empty(beforeIncident);
+        }
+
+        [Fact]
+        public void BeforeIncident_ReturnsIndependentArray()
+        {
+            object history = CreateHistory(3);
+
+            Add(history, CreateRecord(1, "Connection", "first"));
+            AddIncident(
+                history,
+                2,
+                "incident");
+
+            object incident =
+                Snapshot(history).GetValue(1)!;
+
+            Array first =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        incident,
+                        "BeforeIncident"));
+
+            first.SetValue(null, 0);
+
+            Array second =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        incident,
+                        "BeforeIncident"));
+
+            Assert.NotSame(first, second);
+            Assert.Single(second);
+            AssertRecord(
+                second.GetValue(0)!,
+                1,
+                "Connection",
+                "first");
+        }
+
         private static object CreateHistory(int capacity)
         {
             return RequireConstructor(
@@ -221,6 +341,34 @@ namespace MTS3.Ascom.Telescope.Tests
                 "Add");
 
             method.Invoke(history, new[] { record });
+        }
+
+        private static void AddIncident(
+            object history,
+            int marker,
+            string code)
+        {
+            MethodInfo method = RequireMethod(
+                EventHistoryType,
+                "AddIncident");
+
+            method.Invoke(
+                history,
+                new object?[]
+                {
+                    new DateTime(
+                        2026,
+                        1,
+                        1,
+                        0,
+                        0,
+                        0,
+                        DateTimeKind.Utc)
+                        .AddSeconds(marker),
+                    code,
+                    "incident-detail-" + marker,
+                    null
+                });
         }
 
         private static Array Snapshot(object history)

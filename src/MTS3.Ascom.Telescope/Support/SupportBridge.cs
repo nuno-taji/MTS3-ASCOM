@@ -247,13 +247,11 @@ namespace ASCOM.LocalServer.Support
                 // Incident history must survive status capture failure.
             }
 
-            eventHistory.Add(
-                new SupportEventRecord(
-                    capturedUtc,
-                    "Incident",
-                    code,
-                    detail,
-                    statusAtIncident));
+            eventHistory.AddIncident(
+                capturedUtc,
+                code,
+                detail,
+                statusAtIncident);
         }
 
         private void SubscribeToStatusChanges()

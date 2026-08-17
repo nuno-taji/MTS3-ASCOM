@@ -1142,6 +1142,22 @@ namespace MTS3.Ascom.Telescope.Tests
                         statusAtIncidentProperty.GetValue(
                             records[0]));
 
+                    PropertyInfo beforeIncidentProperty =
+                        records[0].GetType().GetProperty(
+                            "BeforeIncident",
+                            BindingFlags.Instance |
+                            BindingFlags.Public |
+                            BindingFlags.NonPublic) ??
+                        throw new InvalidOperationException(
+                            "BeforeIncident property was not found.");
+
+                    Array beforeIncident =
+                        Assert.IsAssignableFrom<Array>(
+                            beforeIncidentProperty.GetValue(
+                                records[0]));
+
+                    Assert.Empty(beforeIncident);
+
                     DisposeSupportBridge(
                         bridge);
 
