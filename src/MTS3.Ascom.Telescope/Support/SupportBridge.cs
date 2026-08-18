@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using SharedRapUpWireProtocol =
+    MTS3.Core.RapUpProtocol.RapUpWireProtocol;
 using SharedStatusWireProtocol =
     MTS3.Core.StatusProtocol.StatusWireProtocol;
 
@@ -18,21 +20,28 @@ namespace ASCOM.LocalServer.Support
         private readonly SupportStateProvider statusProvider;
         private readonly LatestWinsStatusPublisher statusPublisher;
         private readonly NamedPipeStatusTransport statusTransport;
+        private readonly NamedPipeRapUpTransport rapUpTransport;
 
         internal SupportBridge()
         {
             SupportStateProvider provider;
             LatestWinsStatusPublisher publisher;
             NamedPipeStatusTransport transport;
+            NamedPipeRapUpTransport rapUp;
 
             TryStartDefaultStatusPipeline(
                 out provider,
                 out publisher,
                 out transport);
 
+            TryStartDefaultRapUpPipeline(
+                eventHistory,
+                out rapUp);
+
             statusProvider = provider;
             statusPublisher = publisher;
             statusTransport = transport;
+            rapUpTransport = rapUp;
 
             SubscribeToDiagnosticEvents();
             SubscribeToStatusChanges();
@@ -54,6 +63,36 @@ namespace ASCOM.LocalServer.Support
             statusProvider = provider;
             statusPublisher = publisher;
             statusTransport = transport;
+            rapUpTransport = null;
+
+            SubscribeToDiagnosticEvents();
+            SubscribeToStatusChanges();
+        }
+
+        internal SupportBridge(
+            string statusPipeName,
+            string rapUpPipeName)
+        {
+            SupportStateProvider provider;
+            LatestWinsStatusPublisher publisher;
+            NamedPipeStatusTransport transport;
+            NamedPipeRapUpTransport rapUp;
+
+            TryStartStatusPipeline(
+                statusPipeName,
+                out provider,
+                out publisher,
+                out transport);
+
+            TryStartRapUpPipeline(
+                rapUpPipeName,
+                eventHistory,
+                out rapUp);
+
+            statusProvider = provider;
+            statusPublisher = publisher;
+            statusTransport = transport;
+            rapUpTransport = rapUp;
 
             SubscribeToDiagnosticEvents();
             SubscribeToStatusChanges();
@@ -75,6 +114,9 @@ namespace ASCOM.LocalServer.Support
 
             HardwareSupportStatusEvents.StatusChanged -=
                 PublishCurrentStatusSafely;
+
+            SafeDispose(
+                rapUpTransport);
 
             SafeDispose(
                 statusTransport);
@@ -116,6 +158,71 @@ namespace ASCOM.LocalServer.Support
             {
                 return SharedStatusWireProtocol.CreateStatusPipeName(
                     currentProcess.SessionId);
+            }
+        }
+
+        private static void
+            TryStartDefaultRapUpPipeline(
+                SupportEventHistory history,
+                out NamedPipeRapUpTransport transport)
+        {
+            transport = null;
+
+            try
+            {
+                TryStartRapUpPipeline(
+                    CreateDefaultRapUpPipeName(),
+                    history,
+                    out transport);
+            }
+            catch
+            {
+                // Support startup is fail-closed for Rap-up IPC,
+                // but mount startup must remain fail-open.
+            }
+        }
+
+        private static string
+            CreateDefaultRapUpPipeName()
+        {
+            using (Process currentProcess =
+                Process.GetCurrentProcess())
+            {
+                return SharedRapUpWireProtocol.CreateRapUpPipeName(
+                    currentProcess.SessionId);
+            }
+        }
+
+        private static void
+            TryStartRapUpPipeline(
+                string pipeName,
+                SupportEventHistory history,
+                out NamedPipeRapUpTransport transport)
+        {
+            transport = null;
+
+            NamedPipeRapUpTransport candidateTransport = null;
+
+            try
+            {
+                candidateTransport =
+                    new NamedPipeRapUpTransport(
+                        pipeName,
+                        () =>
+                            RapUpWireProducerAdapter.CreateSnapshotResponse(
+                                SupportIncidentRapUpFactory.CreateAll(
+                                    history)));
+
+                candidateTransport.Start();
+
+                transport = candidateTransport;
+            }
+            catch
+            {
+                SafeDispose(
+                    candidateTransport);
+
+                // Disable only the support Rap-up pipeline.
             }
         }
 

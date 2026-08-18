@@ -1203,6 +1203,7 @@ namespace MTS3.Ascom.Telescope.Tests
             string[] expectedNames =
             {
                 "eventHistory",
+                "rapUpTransport",
                 "statusProvider",
                 "statusPublisher",
                 "statusTransport"
