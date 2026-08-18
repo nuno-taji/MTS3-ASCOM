@@ -126,6 +126,7 @@
 		<Compile Include="Support\HardwareSupportStatusEvents.cs" />
 
 		<Compile Include="Support\LatestWinsStatusPublisher.cs" />
+		<Compile Include="Support\NamedPipeRapUpTransport.cs" />
 		<Compile Include="Support\NamedPipeStatusTransport.cs" />
 
 		<Compile Include="Support\StatusSnapshot.cs" />
