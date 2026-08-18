@@ -259,6 +259,331 @@ namespace MTS3.Ascom.Telescope.Tests
                 exception.InnerException);
         }
 
+        [Fact]
+        public void CreateAll_NoIncidents_ReturnsEmptyArray()
+        {
+            object history = CreateHistory(3);
+
+            Add(
+                history,
+                CreateRecord(
+                    1,
+                    "Connection",
+                    "Connected"));
+
+            Add(
+                history,
+                CreateRecord(
+                    2,
+                    "GOTO",
+                    "Idle"));
+
+            Assert.Empty(
+                CreateAllRapUps(history));
+        }
+
+        [Fact]
+        public void CreateAll_MultipleIncidents_UsesOneFixedTimeline()
+        {
+            object history = CreateHistory(8);
+
+            Add(
+                history,
+                CreateRecord(
+                    1,
+                    "Connection",
+                    "Connected"));
+
+            AddIncident(
+                history,
+                2,
+                "GotoStartFailedOrUncertain",
+                "SafetyStopCommandSent");
+
+            Add(
+                history,
+                CreateRecord(
+                    3,
+                    "GOTO",
+                    "Stopping"));
+
+            AddIncident(
+                history,
+                4,
+                "MoveAxisStartFailedOrUncertain",
+                "SafetyStopCommandFailed");
+
+            Add(
+                history,
+                CreateRecord(
+                    5,
+                    "MoveAxis",
+                    "PrimaryStopping"));
+
+            Add(
+                history,
+                CreateRecord(
+                    6,
+                    "MoveAxis",
+                    "Idle"));
+
+            Array rapUps =
+                CreateAllRapUps(history);
+
+            Assert.Collection(
+                rapUps.Cast<object>(),
+                first =>
+                {
+                    Assert.Equal(
+                        "GotoStartFailedOrUncertain",
+                        ReadProperty<string>(
+                            first,
+                            "IssueCode"));
+
+                    Array after =
+                        Assert.IsAssignableFrom<Array>(
+                            ReadPropertyValue(
+                                first,
+                                "AfterIncident"));
+
+                    Assert.Collection(
+                        after.Cast<object>(),
+                        record =>
+                        {
+                            Assert.Equal(
+                                "GOTO",
+                                ReadProperty<string>(
+                                    record,
+                                    "Category"));
+                            Assert.Equal(
+                                "Stopping",
+                                ReadProperty<string>(
+                                    record,
+                                    "Code"));
+                        },
+                        record =>
+                        {
+                            Assert.Equal(
+                                "Incident",
+                                ReadProperty<string>(
+                                    record,
+                                    "Category"));
+                            Assert.Equal(
+                                "MoveAxisStartFailedOrUncertain",
+                                ReadProperty<string>(
+                                    record,
+                                    "Code"));
+                        },
+                        record =>
+                        {
+                            Assert.Equal(
+                                "MoveAxis",
+                                ReadProperty<string>(
+                                    record,
+                                    "Category"));
+                            Assert.Equal(
+                                "PrimaryStopping",
+                                ReadProperty<string>(
+                                    record,
+                                    "Code"));
+                        },
+                        record =>
+                        {
+                            Assert.Equal(
+                                "MoveAxis",
+                                ReadProperty<string>(
+                                    record,
+                                    "Category"));
+                            Assert.Equal(
+                                "Idle",
+                                ReadProperty<string>(
+                                    record,
+                                    "Code"));
+                        });
+                },
+                second =>
+                {
+                    Assert.Equal(
+                        "MoveAxisStartFailedOrUncertain",
+                        ReadProperty<string>(
+                            second,
+                            "IssueCode"));
+
+                    Array after =
+                        Assert.IsAssignableFrom<Array>(
+                            ReadPropertyValue(
+                                second,
+                                "AfterIncident"));
+
+                    Assert.Collection(
+                        after.Cast<object>(),
+                        record =>
+                        {
+                            Assert.Equal(
+                                "PrimaryStopping",
+                                ReadProperty<string>(
+                                    record,
+                                    "Code"));
+                        },
+                        record =>
+                        {
+                            Assert.Equal(
+                                "Idle",
+                                ReadProperty<string>(
+                                    record,
+                                    "Code"));
+                        });
+                });
+        }
+
+        [Fact]
+        public void CreateAll_WrappedHistory_ReturnsOnlyRetainedIncidents()
+        {
+            object history = CreateHistory(4);
+
+            AddIncident(
+                history,
+                1,
+                "GotoStartFailedOrUncertain",
+                "SafetyStopCommandSent");
+
+            Add(
+                history,
+                CreateRecord(
+                    2,
+                    "GOTO",
+                    "Stopping"));
+
+            AddIncident(
+                history,
+                3,
+                "MoveAxisStartFailedOrUncertain",
+                "SafetyStopCommandFailed");
+
+            Add(
+                history,
+                CreateRecord(
+                    4,
+                    "MoveAxis",
+                    "PrimaryStopping"));
+
+            Add(
+                history,
+                CreateRecord(
+                    5,
+                    "GOTO",
+                    "Idle"));
+
+            object rapUp =
+                Assert.Single(
+                    CreateAllRapUps(history)
+                        .Cast<object>());
+
+            Assert.Equal(
+                "MoveAxisStartFailedOrUncertain",
+                ReadProperty<string>(
+                    rapUp,
+                    "IssueCode"));
+
+            Array after =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        rapUp,
+                        "AfterIncident"));
+
+            Assert.Collection(
+                after.Cast<object>(),
+                record =>
+                    Assert.Equal(
+                        "PrimaryStopping",
+                        ReadProperty<string>(
+                            record,
+                            "Code")),
+                record =>
+                    Assert.Equal(
+                        "Idle",
+                        ReadProperty<string>(
+                            record,
+                            "Code")));
+        }
+
+        [Fact]
+        public void CreateAll_LatestIncident_PreservesFactsAndReturnsEmptyAfterIncident()
+        {
+            object history = CreateHistory(3);
+
+            Add(
+                history,
+                CreateRecord(
+                    1,
+                    "Connection",
+                    "Connected"));
+
+            AddIncident(
+                history,
+                2,
+                "GotoStartFailedOrUncertain",
+                "SafetyStopCommandSent");
+
+            object rapUp =
+                Assert.Single(
+                    CreateAllRapUps(history)
+                        .Cast<object>());
+
+            Assert.Equal(
+                CreateTimestamp(2),
+                ReadProperty<DateTime>(
+                    rapUp,
+                    "CapturedUtc"));
+
+            Assert.Equal(
+                "GotoStartFailedOrUncertain",
+                ReadProperty<string>(
+                    rapUp,
+                    "IssueCode"));
+
+            Assert.Equal(
+                "SafetyStopCommandSent",
+                ReadProperty<string>(
+                    rapUp,
+                    "Detail"));
+
+            Array before =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        rapUp,
+                        "BeforeIncident"));
+
+            object beforeRecord =
+                Assert.Single(
+                    before.Cast<object>());
+
+            Assert.Equal(
+                "Connected",
+                ReadProperty<string>(
+                    beforeRecord,
+                    "Code"));
+
+            Array after =
+                Assert.IsAssignableFrom<Array>(
+                    ReadPropertyValue(
+                        rapUp,
+                        "AfterIncident"));
+
+            Assert.Empty(after);
+        }
+
+        [Fact]
+        public void CreateAll_NullHistory_Throws()
+        {
+            TargetInvocationException exception =
+                Assert.Throws<TargetInvocationException>(
+                    () => InvokeCreateAll(null));
+
+            Assert.IsType<ArgumentNullException>(
+                exception.InnerException);
+        }
+
         private static object CreateHistory(
             int capacity)
         {
@@ -344,6 +669,41 @@ namespace MTS3.Ascom.Telescope.Tests
                     .Invoke(
                         history,
                         null));
+        }
+
+        private static Array CreateAllRapUps(
+            object history)
+        {
+            Array result =
+                Assert.IsAssignableFrom<Array>(
+                    InvokeCreateAll(history));
+
+            foreach (object? rapUp in result)
+            {
+                Assert.NotNull(rapUp);
+                Assert.True(
+                    RapUpType.IsInstanceOfType(rapUp));
+            }
+
+            return result;
+        }
+
+        private static object? InvokeCreateAll(
+            object? history)
+        {
+            MethodInfo method =
+                RapUpFactoryType.GetMethod(
+                    "CreateAll",
+                    StaticMemberFlags) ??
+                throw new InvalidOperationException(
+                    "Rap-up factory CreateAll method was not found.");
+
+            return method.Invoke(
+                null,
+                new[]
+                {
+                    history
+                });
         }
 
         private static object CreateRapUp(
