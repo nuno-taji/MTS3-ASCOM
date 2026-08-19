@@ -2,14 +2,20 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
+using System.Threading;
 using System.Windows;
+using MTS3.Core.RapUpProtocol;
 using MTS3.Core.StatusProtocol;
 
 namespace MTS3.Ascom.Center
 {
     public partial class MainWindow : Window
     {
+        private const int RapUpRequestTimeoutMilliseconds = 5000;
+
         private readonly CenterStatusReceiver receiver;
+        private readonly CenterRapUpClient rapUpClient;
         private volatile bool closing;
 
         public MainWindow()
@@ -23,10 +29,15 @@ namespace MTS3.Ascom.Center
                 sessionId = currentProcess.SessionId;
             }
 
-            string pipeName =
+            string statusPipeName =
                 StatusWireProtocol.CreateStatusPipeName(sessionId);
 
-            receiver = new CenterStatusReceiver(pipeName);
+            string rapUpPipeName =
+                RapUpWireProtocol.CreateRapUpPipeName(sessionId);
+
+            receiver = new CenterStatusReceiver(statusPipeName);
+            rapUpClient = new CenterRapUpClient(rapUpPipeName);
+
             receiver.ConnectionChanged += OnConnectionChanged;
             receiver.StatusReceived += OnStatusReceived;
             receiver.Start();
@@ -83,6 +94,103 @@ namespace MTS3.Ascom.Center
 
                 ApplyStatus(message);
             }));
+        }
+
+        private async void OnRapUpRefreshClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (closing)
+            {
+                return;
+            }
+
+            RapUpRefreshButton.IsEnabled = false;
+            RapUpResultTextBox.Text = "Loading...";
+
+            try
+            {
+                using (var cancellation =
+                    new CancellationTokenSource())
+                {
+                    cancellation.CancelAfter(
+                        RapUpRequestTimeoutMilliseconds);
+
+                    RapUpSnapshotResponseWireMessage response =
+                        await rapUpClient.RequestSnapshotAsync(
+                            cancellation.Token);
+
+                    if (closing)
+                    {
+                        return;
+                    }
+
+                    RapUpResultTextBox.Text =
+                        FormatRapUpSnapshot(response);
+                }
+            }
+            catch
+            {
+                if (!closing)
+                {
+                    RapUpResultTextBox.Text =
+                        "Rap-up unavailable.";
+                }
+            }
+            finally
+            {
+                if (!closing)
+                {
+                    RapUpRefreshButton.IsEnabled = true;
+                }
+            }
+        }
+
+        internal static string FormatRapUpSnapshot(
+            RapUpSnapshotResponseWireMessage response)
+        {
+            if (response == null)
+            {
+                throw new ArgumentNullException(nameof(response));
+            }
+
+            RapUpIncidentWireRecord[] incidents =
+                response.Incidents ??
+                Array.Empty<RapUpIncidentWireRecord>();
+
+            var text = new StringBuilder();
+
+            text.Append("Incidents: ");
+            text.Append(
+                incidents.Length.ToString(
+                    CultureInfo.InvariantCulture));
+
+            if (incidents.Length == 0)
+            {
+                text.AppendLine();
+                text.AppendLine();
+                text.Append("No incidents.");
+
+                return text.ToString();
+            }
+
+            foreach (RapUpIncidentWireRecord incident in incidents)
+            {
+                text.AppendLine();
+                text.AppendLine();
+
+                text.Append(incident.CapturedUtc);
+                text.AppendLine();
+                text.Append(incident.IssueCode);
+
+                if (!string.IsNullOrWhiteSpace(incident.Detail))
+                {
+                    text.AppendLine();
+                    text.Append(incident.Detail);
+                }
+            }
+
+            return text.ToString();
         }
 
         private void SetOfflineDisplay()

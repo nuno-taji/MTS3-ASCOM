@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MTS3-ASCOM Center"
         Width="800"
-        Height="450"
+        Height="520"
         WindowStartupLocation="CenterScreen">
   <Grid Margin="32"
         VerticalAlignment="Center">
@@ -12,6 +12,7 @@
       <ColumnDefinition Width="*" />
     </Grid.ColumnDefinitions>
     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -89,5 +90,29 @@
                Grid.Row="6"
                Grid.Column="1"
                Text="-" />
+
+    <StackPanel Grid.Row="7"
+                Grid.ColumnSpan="2"
+                Margin="0,20,0,0">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock VerticalAlignment="Center"
+                   FontWeight="SemiBold"
+                   Text="Rap-up" />
+        <Button x:Name="RapUpRefreshButton"
+                Margin="16,0,0,0"
+                Padding="12,4"
+                Content="Refresh"
+                Click="OnRapUpRefreshClick" />
+      </StackPanel>
+
+      <TextBox x:Name="RapUpResultTextBox"
+               Height="160"
+               Margin="0,10,0,0"
+               Padding="8"
+               IsReadOnly="True"
+               Text="Not loaded."
+               TextWrapping="Wrap"
+               VerticalScrollBarVisibility="Auto" />
+    </StackPanel>
   </Grid>
 </Window>
