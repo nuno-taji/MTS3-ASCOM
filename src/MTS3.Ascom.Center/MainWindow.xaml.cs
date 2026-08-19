@@ -174,24 +174,118 @@ namespace MTS3.Ascom.Center
                 return text.ToString();
             }
 
-            foreach (RapUpIncidentWireRecord incident in incidents)
+            for (int index = 0; index < incidents.Length; index++)
             {
+                RapUpIncidentWireRecord incident = incidents[index];
+
                 text.AppendLine();
                 text.AppendLine();
 
-                text.Append(incident.CapturedUtc);
+                text.Append("Incident ");
+                text.Append(
+                    (index + 1).ToString(
+                        CultureInfo.InvariantCulture));
                 text.AppendLine();
-                text.Append(incident.IssueCode);
+
+                text.Append("Time: ");
+                text.Append(
+                    FormatIncidentLocalTime(incident.CapturedUtc));
+                text.AppendLine();
+
+                AppendIncidentIssueText(
+                    text,
+                    incident.IssueCode);
 
                 if (!string.IsNullOrWhiteSpace(incident.Detail))
                 {
                     text.AppendLine();
-                    text.Append(incident.Detail);
+                    AppendIncidentSafetyText(
+                        text,
+                        incident.Detail);
                 }
             }
 
             return text.ToString();
         }
+
+        private static string FormatIncidentLocalTime(
+            string capturedUtc)
+        {
+            DateTimeOffset captured =
+                DateTimeOffset.Parse(
+                    capturedUtc,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind);
+
+            return captured
+                .ToLocalTime()
+                .ToString(
+                    "yyyy-MM-dd HH:mm:ss",
+                    CultureInfo.InvariantCulture);
+        }
+
+        private static void AppendIncidentIssueText(
+            StringBuilder text,
+            string issueCode)
+        {
+            if (string.Equals(
+                issueCode,
+                "GotoStartFailedOrUncertain",
+                StringComparison.Ordinal))
+            {
+                text.AppendLine(
+                    "A problem occurred while starting GOTO.");
+                text.Append(
+                    "The mount's motion state could not be confirmed.");
+                return;
+            }
+
+            if (string.Equals(
+                issueCode,
+                "MoveAxisStartFailedOrUncertain",
+                StringComparison.Ordinal))
+            {
+                text.AppendLine(
+                    "A problem occurred while starting manual movement.");
+                text.Append(
+                    "The mount's motion state could not be confirmed.");
+                return;
+            }
+
+            text.Append(
+                "A mount-control incident was recorded.");
+        }
+
+        private static void AppendIncidentSafetyText(
+            StringBuilder text,
+            string detail)
+        {
+            if (string.Equals(
+                detail,
+                "SafetyStopCommandSent",
+                StringComparison.Ordinal))
+            {
+                text.Append(
+                    "A stop command was sent as a safety measure.");
+                return;
+            }
+
+            if (string.Equals(
+                detail,
+                "SafetyStopCommandFailed",
+                StringComparison.Ordinal))
+            {
+                text.AppendLine(
+                    "A stop command could not be sent.");
+                text.Append(
+                    "Check the mount before continuing.");
+                return;
+            }
+
+            text.Append(
+                "Additional safety information was recorded.");
+        }
+
 
         private void SetOfflineDisplay()
         {
