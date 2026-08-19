@@ -145,7 +145,7 @@ namespace ASCOM.LocalServer.Support
             }
         }
 
-        internal void AddIncident(
+        internal SupportEventRecord AddIncident(
             DateTime capturedUtc,
             string code,
             string detail,
@@ -165,14 +165,19 @@ namespace ASCOM.LocalServer.Support
                     // suppress the Incident itself.
                 }
 
-                AddCore(
+                SupportEventRecord incident =
                     new SupportEventRecord(
                         capturedUtc,
                         "Incident",
                         code,
                         detail,
                         statusAtIncident,
-                        beforeIncident));
+                        beforeIncident);
+
+                AddCore(
+                    incident);
+
+                return incident;
             }
         }
 
