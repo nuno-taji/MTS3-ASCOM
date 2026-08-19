@@ -134,7 +134,7 @@ namespace MTS3.Ascom.Center
                 if (!closing)
                 {
                     RapUpResultTextBox.Text =
-                        "Rap-up unavailable.";
+                        "Incident Report unavailable.";
                 }
             }
             finally

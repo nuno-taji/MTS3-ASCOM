@@ -97,7 +97,7 @@
       <StackPanel Orientation="Horizontal">
         <TextBlock VerticalAlignment="Center"
                    FontWeight="SemiBold"
-                   Text="Rap-up" />
+                   Text="Incident Report" />
         <Button x:Name="RapUpRefreshButton"
                 Margin="16,0,0,0"
                 Padding="12,4"
