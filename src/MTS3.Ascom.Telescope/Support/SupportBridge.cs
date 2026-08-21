@@ -17,6 +17,13 @@ namespace ASCOM.LocalServer.Support
 
         private readonly SupportEventHistory eventHistory =
             new SupportEventHistory(InitialEventHistoryCapacity);
+
+        private readonly object diagnosticRecordLock =
+            new object();
+
+        private readonly SupportIncidentPersistenceQueue incidentPersistenceQueue =
+            null;
+
         private readonly SupportStateProvider statusProvider;
         private readonly LatestWinsStatusPublisher statusPublisher;
         private readonly NamedPipeStatusTransport statusTransport;
@@ -114,6 +121,9 @@ namespace ASCOM.LocalServer.Support
 
             HardwareSupportStatusEvents.StatusChanged -=
                 PublishCurrentStatusSafely;
+
+            SafeDispose(
+                incidentPersistenceQueue);
 
             SafeDispose(
                 rapUpTransport);
@@ -310,7 +320,7 @@ namespace ASCOM.LocalServer.Support
         private void RecordHardwareConnectionChanged(
             bool connected)
         {
-            eventHistory.Add(
+            RecordEvent(
                 new SupportEventRecord(
                     DateTime.UtcNow,
                     "Connection",
@@ -320,7 +330,7 @@ namespace ASCOM.LocalServer.Support
         private void RecordGotoStateChanged(
             string state)
         {
-            eventHistory.Add(
+            RecordEvent(
                 new SupportEventRecord(
                     DateTime.UtcNow,
                     "GOTO",
@@ -330,35 +340,96 @@ namespace ASCOM.LocalServer.Support
         private void RecordMoveAxisStateChanged(
             string state)
         {
-            eventHistory.Add(
+            RecordEvent(
                 new SupportEventRecord(
                     DateTime.UtcNow,
                     "MoveAxis",
                     state));
         }
 
+        private void RecordEvent(
+            SupportEventRecord record)
+        {
+            lock (diagnosticRecordLock)
+            {
+                eventHistory.Add(
+                    record);
+
+                TryRecordAfterContextSafely(
+                    record);
+            }
+        }
+
         private void RecordIncidentOccurred(
             string code,
             string detail)
         {
-            DateTime capturedUtc = DateTime.UtcNow;
-            StatusSnapshot statusAtIncident = null;
+            lock (diagnosticRecordLock)
+            {
+                DateTime capturedUtc =
+                    DateTime.UtcNow;
+
+                StatusSnapshot statusAtIncident =
+                    null;
+
+                try
+                {
+                    statusAtIncident =
+                        new SupportStateProvider().CaptureStatus();
+                }
+                catch
+                {
+                    // Incident history must survive status capture failure.
+                }
+
+                SupportEventRecord incident =
+                    eventHistory.AddIncident(
+                        capturedUtc,
+                        code,
+                        detail,
+                        statusAtIncident);
+
+                TryEnqueueIncidentSafely(
+                    incident);
+            }
+        }
+
+        private void TryEnqueueIncidentSafely(
+            SupportEventRecord incident)
+        {
+            if (incidentPersistenceQueue == null)
+            {
+                return;
+            }
 
             try
             {
-                statusAtIncident =
-                    new SupportStateProvider().CaptureStatus();
+                incidentPersistenceQueue.TryEnqueue(
+                    incident);
             }
             catch
             {
-                // Incident history must survive status capture failure.
+                // Durable diagnostics must never escape into mount control.
+            }
+        }
+
+        private void TryRecordAfterContextSafely(
+            SupportEventRecord record)
+        {
+            if (incidentPersistenceQueue == null)
+            {
+                return;
             }
 
-            eventHistory.AddIncident(
-                capturedUtc,
-                code,
-                detail,
-                statusAtIncident);
+            try
+            {
+                incidentPersistenceQueue.TryRecordAfterContext(
+                    record);
+            }
+            catch
+            {
+                // Durable diagnostics must never escape into mount control.
+            }
         }
 
         private void SubscribeToStatusChanges()

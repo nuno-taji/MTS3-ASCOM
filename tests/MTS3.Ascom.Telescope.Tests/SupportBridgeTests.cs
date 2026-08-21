@@ -1202,7 +1202,9 @@ namespace MTS3.Ascom.Telescope.Tests
 
             string[] expectedNames =
             {
+                "diagnosticRecordLock",
                 "eventHistory",
+                "incidentPersistenceQueue",
                 "rapUpTransport",
                 "statusProvider",
                 "statusPublisher",
