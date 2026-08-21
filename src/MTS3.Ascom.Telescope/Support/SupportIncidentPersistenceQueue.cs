@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 
 namespace ASCOM.LocalServer.Support
@@ -11,9 +12,14 @@ namespace ASCOM.LocalServer.Support
         private readonly object syncRoot =
             new object();
 
-        private readonly SupportEventHistory history;
         private readonly SupportIncidentFileWriter writer;
-        private readonly BlockingCollection<SupportEventRecord> queue;
+        private readonly int capacity;
+
+        private readonly BlockingCollection<PersistenceWorkItem> queue;
+
+        private readonly BlockingCollection<PersistenceWorkItem> finalizationQueue;
+
+        private readonly List<ActiveIncident> activeIncidents;
 
         private Thread workerThread;
         private bool started;
@@ -52,14 +58,22 @@ namespace ASCOM.LocalServer.Support
                     nameof(capacity));
             }
 
-            this.history =
-                history;
-
             this.writer =
                 writer;
 
+            this.capacity =
+                capacity;
+
             queue =
-                new BlockingCollection<SupportEventRecord>(
+                new BlockingCollection<PersistenceWorkItem>(
+                    capacity);
+
+            finalizationQueue =
+                new BlockingCollection<PersistenceWorkItem>(
+                    capacity);
+
+            activeIncidents =
+                new List<ActiveIncident>(
                     capacity);
         }
 
@@ -80,6 +94,15 @@ namespace ASCOM.LocalServer.Support
                 return false;
             }
 
+            var activeIncident =
+                new ActiveIncident(
+                    incident);
+
+            var workItem =
+                new PersistenceWorkItem(
+                    activeIncident,
+                    false);
+
             lock (syncRoot)
             {
                 if (disposed)
@@ -89,8 +112,22 @@ namespace ASCOM.LocalServer.Support
 
                 try
                 {
-                    return queue.TryAdd(
-                        incident);
+                    if (!queue.TryAdd(
+                            workItem))
+                    {
+                        return false;
+                    }
+
+                    if (activeIncidents.Count < capacity)
+                    {
+                        activeIncidents.Add(
+                            activeIncident);
+                    }
+
+                    Monitor.Pulse(
+                        syncRoot);
+
+                    return true;
                 }
                 catch (InvalidOperationException)
                 {
@@ -100,6 +137,55 @@ namespace ASCOM.LocalServer.Support
                 {
                     return false;
                 }
+            }
+        }
+
+        internal bool TryRecordAfterContext(
+            SupportEventRecord record)
+        {
+            if (record == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(record));
+            }
+
+            lock (syncRoot)
+            {
+                if (disposed ||
+                    activeIncidents.Count == 0)
+                {
+                    return false;
+                }
+
+                bool accepted =
+                    false;
+
+                for (int index = 0;
+                     index < activeIncidents.Count;
+                     index++)
+                {
+                    ActiveIncident activeIncident =
+                        activeIncidents[index];
+
+                    if (ReferenceEquals(
+                            record,
+                            activeIncident.AfterContext.Incident))
+                    {
+                        continue;
+                    }
+
+                    if (activeIncident.AfterContext.TryAdd(
+                            record))
+                    {
+                        accepted =
+                            true;
+                    }
+
+                    TryQueueFinalizationLocked(
+                        activeIncident);
+                }
+
+                return accepted;
             }
         }
 
@@ -154,6 +240,19 @@ namespace ASCOM.LocalServer.Support
                     // with Local Server cleanup.
                 }
 
+                try
+                {
+                    finalizationQueue.CompleteAdding();
+                }
+                catch
+                {
+                    // Diagnostics shutdown must not interfere
+                    // with Local Server cleanup.
+                }
+
+                Monitor.PulseAll(
+                    syncRoot);
+
                 worker =
                     workerThread;
             }
@@ -180,12 +279,38 @@ namespace ASCOM.LocalServer.Support
         {
             try
             {
-                foreach (
-                    SupportEventRecord incident
-                    in queue.GetConsumingEnumerable())
+                while (true)
                 {
-                    TryPersist(
-                        incident);
+                    PersistenceWorkItem workItem;
+
+                    lock (syncRoot)
+                    {
+                        while (
+                            !queue.TryTake(
+                                out workItem) &&
+                            !finalizationQueue.TryTake(
+                                out workItem))
+                        {
+                            if (disposed)
+                            {
+                                return;
+                            }
+
+                            Monitor.Wait(
+                                syncRoot);
+                        }
+                    }
+
+                    if (workItem.IsFinalization)
+                    {
+                        TryFinalize(
+                            workItem.ActiveIncident);
+                    }
+                    else
+                    {
+                        TryPersistInitial(
+                            workItem.ActiveIncident);
+                    }
                 }
             }
             catch
@@ -195,24 +320,173 @@ namespace ASCOM.LocalServer.Support
             }
         }
 
-        private void TryPersist(
-            SupportEventRecord incident)
+        private void TryPersistInitial(
+            ActiveIncident activeIncident)
         {
             try
             {
                 SupportIncidentRapUp rapUp =
-                    SupportIncidentRapUpFactory.Create(
-                        history,
-                        incident);
+                    SupportIncidentRapUpFactory.CreateWithAfterContext(
+                        activeIncident.AfterContext.Incident,
+                        new SupportEventContext[0]);
 
-                writer.Write(
+                string fileName =
+                    writer.Write(
+                        rapUp);
+
+                lock (syncRoot)
+                {
+                    activeIncident.FileName =
+                        fileName;
+
+                    TryQueueFinalizationLocked(
+                        activeIncident);
+                }
+            }
+            catch
+            {
+                RemoveActiveIncident(
+                    activeIncident);
+
+                // A diagnostics write failure must not stop
+                // mount control or terminate the worker.
+            }
+        }
+
+        private void TryFinalize(
+            ActiveIncident activeIncident)
+        {
+            try
+            {
+                string fileName;
+
+                lock (syncRoot)
+                {
+                    fileName =
+                        activeIncident.FileName;
+                }
+
+                if (string.IsNullOrWhiteSpace(
+                        fileName))
+                {
+                    return;
+                }
+
+                SupportEventContext[] afterIncident =
+                    activeIncident.AfterContext.Snapshot();
+
+                if (afterIncident.Length < 8)
+                {
+                    return;
+                }
+
+                SupportIncidentRapUp rapUp =
+                    SupportIncidentRapUpFactory.CreateWithAfterContext(
+                        activeIncident.AfterContext.Incident,
+                        afterIncident);
+
+                writer.Rewrite(
+                    fileName,
                     rapUp);
             }
             catch
             {
-                // A diagnostics write failure must not stop
-                // mount control or terminate the worker.
+                // Finalization failure leaves the initial
+                // Incident file intact and must not affect
+                // mount control.
             }
+            finally
+            {
+                RemoveActiveIncident(
+                    activeIncident);
+            }
+        }
+
+        private void TryQueueFinalizationLocked(
+            ActiveIncident activeIncident)
+        {
+            if (disposed ||
+                activeIncident.FinalizationQueued ||
+                string.IsNullOrWhiteSpace(
+                    activeIncident.FileName))
+            {
+                return;
+            }
+
+            if (activeIncident.AfterContext.Snapshot().Length < 8)
+            {
+                return;
+            }
+
+            try
+            {
+                if (finalizationQueue.TryAdd(
+                        new PersistenceWorkItem(
+                            activeIncident,
+                            true)))
+                {
+                    activeIncident.FinalizationQueued =
+                        true;
+
+                    Monitor.Pulse(
+                        syncRoot);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Diagnostics finalization may be dropped
+                // during shutdown.
+            }
+            catch (ObjectDisposedException)
+            {
+                // Diagnostics finalization may be dropped
+                // during shutdown.
+            }
+        }
+
+        private void RemoveActiveIncident(
+            ActiveIncident activeIncident)
+        {
+            lock (syncRoot)
+            {
+                activeIncidents.Remove(
+                    activeIncident);
+            }
+        }
+
+        private sealed class ActiveIncident
+        {
+            internal ActiveIncident(
+                SupportEventRecord incident)
+            {
+                AfterContext =
+                    new SupportIncidentAfterContext(
+                        incident);
+            }
+
+            internal SupportIncidentAfterContext AfterContext { get; }
+
+            internal string FileName { get; set; }
+
+            internal bool FinalizationQueued { get; set; }
+        }
+
+        private sealed class PersistenceWorkItem
+        {
+            internal PersistenceWorkItem(
+                ActiveIncident activeIncident,
+                bool isFinalization)
+            {
+                ActiveIncident =
+                    activeIncident;
+
+                IsFinalization =
+                    isFinalization;
+            }
+
+            internal ActiveIncident ActiveIncident { get; }
+
+            internal bool IsFinalization { get; }
         }
     }
 }

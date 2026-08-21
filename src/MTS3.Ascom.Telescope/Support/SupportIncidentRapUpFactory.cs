@@ -40,6 +40,35 @@ namespace ASCOM.LocalServer.Support
                 afterIncident);
         }
 
+        internal static SupportIncidentRapUp CreateWithAfterContext(
+            SupportEventRecord incident,
+            SupportEventContext[] afterIncident)
+        {
+            if (incident == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(incident));
+            }
+
+            if (!string.Equals(
+                    incident.Category,
+                    "Incident",
+                    StringComparison.Ordinal))
+            {
+                throw new ArgumentException(
+                    "Record must be an Incident.",
+                    nameof(incident));
+            }
+
+            return new SupportIncidentRapUp(
+                incident.CapturedUtc,
+                incident.Code,
+                incident.Detail,
+                incident.StatusAtIncident,
+                incident.BeforeIncident,
+                afterIncident);
+        }
+
         internal static SupportIncidentRapUp[] CreateAll(
             SupportEventHistory history)
         {
