@@ -10,7 +10,21 @@ namespace ASCOM.LocalServer.Support
 {
     internal sealed class SupportIncidentFileWriter
     {
+        private const int DefaultRetentionFileCount = 32;
+
+        private const string IncidentFileSearchPattern =
+            "MTS3-ASCOM-Incident-*.json";
+
         private readonly string destinationDirectory;
+
+        internal static string GetDefaultDestinationDirectory()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "MTS3-ASCOM",
+                "Incidents");
+        }
 
         internal SupportIncidentFileWriter(
             string destinationDirectory)
@@ -69,6 +83,37 @@ namespace ASCOM.LocalServer.Support
             File.WriteAllBytes(
                 filePath,
                 payload);
+
+            ApplyDefaultRetention();
+        }
+
+        private void ApplyDefaultRetention()
+        {
+            string[] files =
+                Directory.GetFiles(
+                    destinationDirectory,
+                    IncidentFileSearchPattern,
+                    SearchOption.TopDirectoryOnly);
+
+            if (files.Length <= DefaultRetentionFileCount)
+            {
+                return;
+            }
+
+            Array.Sort(
+                files,
+                StringComparer.Ordinal);
+
+            int deleteCount =
+                files.Length - DefaultRetentionFileCount;
+
+            for (int index = 0;
+                 index < deleteCount;
+                 index++)
+            {
+                File.Delete(
+                    files[index]);
+            }
         }
     }
 }

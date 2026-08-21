@@ -6,6 +6,8 @@ namespace ASCOM.LocalServer.Support
 {
     internal sealed class SupportIncidentPersistenceQueue : IDisposable
     {
+        private const int DefaultCapacity = 8;
+
         private readonly object syncRoot =
             new object();
 
@@ -16,6 +18,16 @@ namespace ASCOM.LocalServer.Support
         private Thread workerThread;
         private bool started;
         private bool disposed;
+
+        internal SupportIncidentPersistenceQueue(
+            SupportEventHistory history,
+            SupportIncidentFileWriter writer)
+            : this(
+                history,
+                writer,
+                DefaultCapacity)
+        {
+        }
 
         internal SupportIncidentPersistenceQueue(
             SupportEventHistory history,
@@ -58,6 +70,14 @@ namespace ASCOM.LocalServer.Support
             {
                 throw new ArgumentNullException(
                     nameof(incident));
+            }
+
+            if (!string.Equals(
+                    incident.Category,
+                    "Incident",
+                    StringComparison.Ordinal))
+            {
+                return false;
             }
 
             lock (syncRoot)
