@@ -227,6 +227,8 @@ namespace ASCOM.LocalServer.Support
                     return;
                 }
 
+                TryQueueShutdownFinalizationsLocked();
+
                 disposed =
                     true;
 
@@ -304,7 +306,8 @@ namespace ASCOM.LocalServer.Support
                     if (workItem.IsFinalization)
                     {
                         TryFinalize(
-                            workItem.ActiveIncident);
+                            workItem.ActiveIncident,
+                            workItem.AllowPartialAfterContext);
                     }
                     else
                     {
@@ -354,7 +357,8 @@ namespace ASCOM.LocalServer.Support
         }
 
         private void TryFinalize(
-            ActiveIncident activeIncident)
+            ActiveIncident activeIncident,
+            bool allowPartialAfterContext)
         {
             try
             {
@@ -375,7 +379,9 @@ namespace ASCOM.LocalServer.Support
                 SupportEventContext[] afterIncident =
                     activeIncident.AfterContext.Snapshot();
 
-                if (afterIncident.Length < 8)
+                if (afterIncident.Length == 0 ||
+                    (!allowPartialAfterContext &&
+                     afterIncident.Length < 8))
                 {
                     return;
                 }
@@ -444,6 +450,51 @@ namespace ASCOM.LocalServer.Support
             }
         }
 
+        private void TryQueueShutdownFinalizationsLocked()
+        {
+            for (int index = 0;
+                 index < activeIncidents.Count;
+                 index++)
+            {
+                ActiveIncident activeIncident =
+                    activeIncidents[index];
+
+                if (activeIncident.FinalizationQueued)
+                {
+                    continue;
+                }
+
+                SupportEventContext[] afterIncident =
+                    activeIncident.AfterContext.Snapshot();
+
+                if (afterIncident.Length == 0)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (finalizationQueue.TryAdd(
+                            new PersistenceWorkItem(
+                                activeIncident,
+                                true,
+                                true)))
+                    {
+                        activeIncident.FinalizationQueued =
+                            true;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // Shutdown finalization is best effort.
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Shutdown finalization is best effort.
+                }
+            }
+        }
+
         private void RemoveActiveIncident(
             ActiveIncident activeIncident)
         {
@@ -476,17 +527,33 @@ namespace ASCOM.LocalServer.Support
             internal PersistenceWorkItem(
                 ActiveIncident activeIncident,
                 bool isFinalization)
+                : this(
+                    activeIncident,
+                    isFinalization,
+                    false)
+            {
+            }
+
+            internal PersistenceWorkItem(
+                ActiveIncident activeIncident,
+                bool isFinalization,
+                bool allowPartialAfterContext)
             {
                 ActiveIncident =
                     activeIncident;
 
                 IsFinalization =
                     isFinalization;
+
+                AllowPartialAfterContext =
+                    allowPartialAfterContext;
             }
 
             internal ActiveIncident ActiveIncident { get; }
 
             internal bool IsFinalization { get; }
+
+            internal bool AllowPartialAfterContext { get; }
         }
     }
 }

@@ -515,6 +515,218 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void Dispose_FinalizesPartialAfterContextIntoSamePersistedIncidentFile()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            Type historyType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportEventHistory");
+
+            Type eventRecordType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportEventRecord");
+
+            Type writerType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportIncidentFileWriter");
+
+            Type queueType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportIncidentPersistenceQueue");
+
+            MethodInfo tryRecordAfterContext =
+                RequireMethod(
+                    queueType,
+                    "TryRecordAfterContext",
+                    eventRecordType);
+
+            string directoryPath =
+                CreateTemporaryDirectoryPath();
+
+            object history =
+                RequireConstructor(
+                        historyType,
+                        typeof(int))
+                    .Invoke(
+                        new object[]
+                        {
+                            64
+                        });
+
+            object writer =
+                RequireConstructor(
+                        writerType,
+                        typeof(string))
+                    .Invoke(
+                        new object[]
+                        {
+                            directoryPath
+                        });
+
+            object queue =
+                RequireConstructor(
+                        queueType,
+                        historyType,
+                        writerType,
+                        typeof(int))
+                    .Invoke(
+                        new object[]
+                        {
+                            history,
+                            writer,
+                            8
+                        });
+
+            try
+            {
+                MethodInfo start =
+                    RequireMethod(
+                        queueType,
+                        "Start");
+
+                MethodInfo tryEnqueue =
+                    RequireMethod(
+                        queueType,
+                        "TryEnqueue",
+                        eventRecordType);
+
+                start.Invoke(
+                    queue,
+                    null);
+
+                object incident =
+                    AddIncident(
+                        historyType,
+                        history,
+                        new DateTime(
+                            2026,
+                            8,
+                            21,
+                            17,
+                            0,
+                            0,
+                            DateTimeKind.Utc));
+
+                bool incidentAccepted =
+                    Assert.IsType<bool>(
+                        tryEnqueue.Invoke(
+                            queue,
+                            new[]
+                            {
+                                incident
+                            }));
+
+                Assert.True(
+                    incidentAccepted);
+
+                string initialFilePath =
+                    WaitForSingleIncidentFile(
+                        directoryPath,
+                        TimeSpan.FromSeconds(5));
+
+                AssertIncidentAfterCount(
+                    initialFilePath,
+                    0);
+
+                for (int index = 0;
+                     index < 3;
+                     index++)
+                {
+                    object record =
+                        CreateRecord(
+                            eventRecordType,
+                            new DateTime(
+                                2026,
+                                8,
+                                21,
+                                17,
+                                0,
+                                index + 1,
+                                DateTimeKind.Utc),
+                            "GOTO",
+                            "Shutdown-After-" + index,
+                            null);
+
+                    bool accepted =
+                        Assert.IsType<bool>(
+                            tryRecordAfterContext.Invoke(
+                                queue,
+                                new[]
+                                {
+                                    record
+                                }));
+
+                    Assert.True(
+                        accepted);
+                }
+
+                Dispose(
+                    queue);
+
+                string[] files =
+                    Directory.GetFiles(
+                        directoryPath,
+                        "MTS3-ASCOM-Incident-*.json",
+                        SearchOption.TopDirectoryOnly);
+
+                Assert.Single(
+                    files);
+
+                Assert.Equal(
+                    initialFilePath,
+                    files[0]);
+
+                RapUpSnapshotResponseWireMessage response =
+                    RapUpWireCodec.DeserializeSnapshotResponse(
+                        File.ReadAllBytes(
+                            initialFilePath));
+
+                RapUpIncidentWireRecord persistedIncident =
+                    Assert.Single(
+                        response.Incidents!);
+
+                int afterCount =
+                    persistedIncident.AfterIncident?.Length ??
+                    0;
+
+                Assert.True(
+                    afterCount == 3,
+                    "IP-RED-5B3: normal shutdown must best-effort finalize partial After-context into the same Incident file.");
+
+                RapUpEventContextWireRecord[] afterIncident =
+                    Assert.IsType<RapUpEventContextWireRecord[]>(
+                        persistedIncident.AfterIncident);
+
+                for (int index = 0;
+                     index < 3;
+                     index++)
+                {
+                    Assert.Equal(
+                        "GOTO",
+                        afterIncident[index].Category);
+
+                    Assert.Equal(
+                        "Shutdown-After-" + index,
+                        afterIncident[index].Code);
+                }
+            }
+            finally
+            {
+                Dispose(
+                    queue);
+
+                DeleteDirectoryIfPresent(
+                    directoryPath);
+            }
+        }
+
         private static void WaitForIncidentFileCount(
             string directoryPath,
             int expectedCount,
