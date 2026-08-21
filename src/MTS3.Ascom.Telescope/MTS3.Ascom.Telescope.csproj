@@ -138,6 +138,7 @@
 		<Compile Include="Support\SupportIncidentRapUpFactory.cs" />
 		<Compile Include="Support\SupportIncidentFileWriter.cs" />
 		<Compile Include="Support\SupportIncidentPersistenceQueue.cs" />
+		<Compile Include="Support\SupportIncidentAfterContext.cs" />
 
 		<Compile Include="Support\SupportBridge.cs" />
 
