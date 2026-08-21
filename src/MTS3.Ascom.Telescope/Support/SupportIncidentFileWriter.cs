@@ -41,7 +41,7 @@ namespace ASCOM.LocalServer.Support
                 destinationDirectory;
         }
 
-        internal void Write(
+        internal string Write(
             SupportIncidentRapUp rapUp)
         {
             if (rapUp == null)
@@ -85,6 +85,102 @@ namespace ASCOM.LocalServer.Support
                 payload);
 
             ApplyDefaultRetention();
+
+            return fileName;
+        }
+
+        internal void Rewrite(
+            string fileName,
+            SupportIncidentRapUp rapUp)
+        {
+            if (string.IsNullOrWhiteSpace(
+                    fileName))
+            {
+                throw new ArgumentException(
+                    "Incident file name must not be empty or whitespace.",
+                    nameof(fileName));
+            }
+
+            if (!string.Equals(
+                    Path.GetFileName(
+                        fileName),
+                    fileName,
+                    StringComparison.Ordinal) ||
+                !fileName.StartsWith(
+                    "MTS3-ASCOM-Incident-",
+                    StringComparison.Ordinal) ||
+                !fileName.EndsWith(
+                    ".json",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException(
+                    "Incident file name is not an owned Incident file identity.",
+                    nameof(fileName));
+            }
+
+            if (rapUp == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(rapUp));
+            }
+
+            SharedRapUpSnapshotResponseWireMessage response =
+                RapUpWireProducerAdapter.CreateSnapshotResponse(
+                    new[]
+                    {
+                        rapUp
+                    });
+
+            byte[] payload =
+                SharedRapUpWireCodec.SerializeSnapshotResponse(
+                    response);
+
+            string filePath =
+                Path.Combine(
+                    destinationDirectory,
+                    fileName);
+
+            if (!File.Exists(
+                    filePath))
+            {
+                throw new FileNotFoundException(
+                    "Incident file to rewrite was not found.",
+                    filePath);
+            }
+
+            string temporaryFilePath =
+                filePath +
+                ".tmp-" +
+                Guid.NewGuid().ToString("N");
+
+            try
+            {
+                File.WriteAllBytes(
+                    temporaryFilePath,
+                    payload);
+
+                File.Replace(
+                    temporaryFilePath,
+                    filePath,
+                    null);
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(
+                            temporaryFilePath))
+                    {
+                        File.Delete(
+                            temporaryFilePath);
+                    }
+                }
+                catch
+                {
+                    // Temporary-file cleanup failure must not hide
+                    // the primary rewrite result or failure.
+                }
+            }
         }
 
         private void ApplyDefaultRetention()
