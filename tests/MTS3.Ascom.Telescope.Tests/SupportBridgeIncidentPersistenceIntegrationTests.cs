@@ -239,6 +239,170 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void DefaultBridge_StartsDefaultPersistence_WhileNamedPipeConstructorsRemainPersistenceFree()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            Type bridgeType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportBridge");
+
+            Type queueType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportIncidentPersistenceQueue");
+
+            Type writerType =
+                RequireType(
+                    reflection,
+                    "ASCOM.LocalServer.Support.SupportIncidentFileWriter");
+
+            FieldInfo persistenceField =
+                RequireField(
+                    bridgeType,
+                    "incidentPersistenceQueue");
+
+            object defaultBridge =
+                RequireConstructor(
+                        bridgeType)
+                    .Invoke(
+                        Array.Empty<object>());
+
+            try
+            {
+                object? persistenceValue =
+                    persistenceField.GetValue(
+                        defaultBridge);
+
+                Assert.True(
+                    persistenceValue != null,
+                    "IP-RED-6B: default SupportBridge must own a started durable Incident persistence queue.");
+
+                object persistenceQueue =
+                    persistenceValue!;
+
+                Assert.True(
+                    queueType.IsInstanceOfType(
+                        persistenceQueue));
+
+                bool started =
+                    Assert.IsType<bool>(
+                        RequireField(
+                                queueType,
+                                "started")
+                            .GetValue(
+                                persistenceQueue));
+
+                Assert.True(
+                    started,
+                    "IP-RED-6B: default SupportBridge persistence queue must be started.");
+
+                int capacity =
+                    Assert.IsType<int>(
+                        RequireField(
+                                queueType,
+                                "capacity")
+                            .GetValue(
+                                persistenceQueue));
+
+                Assert.Equal(
+                    8,
+                    capacity);
+
+                object? writerValue =
+                    RequireField(
+                            queueType,
+                            "writer")
+                        .GetValue(
+                            persistenceQueue);
+
+                Assert.NotNull(
+                    writerValue);
+
+                object writer =
+                    writerValue!;
+
+                string actualDirectory =
+                    Assert.IsType<string>(
+                        RequireField(
+                                writerType,
+                                "destinationDirectory")
+                            .GetValue(
+                                writer));
+
+                string expectedDirectory =
+                    Assert.IsType<string>(
+                        RequireStaticMethod(
+                                writerType,
+                                "GetDefaultDestinationDirectory")
+                            .Invoke(
+                                null,
+                                null));
+
+                Assert.Equal(
+                    expectedDirectory,
+                    actualDirectory);
+            }
+            finally
+            {
+                Dispose(
+                    defaultBridge);
+            }
+
+            object namedStatusBridge =
+                RequireConstructor(
+                        bridgeType,
+                        typeof(string))
+                    .Invoke(
+                        new object[]
+                        {
+                            "MTS3-ASCOM-IP-RED-6B-Status-" +
+                            Guid.NewGuid().ToString("N")
+                        });
+
+            try
+            {
+                Assert.Null(
+                    persistenceField.GetValue(
+                        namedStatusBridge));
+            }
+            finally
+            {
+                Dispose(
+                    namedStatusBridge);
+            }
+
+            object namedStatusAndRapUpBridge =
+                RequireConstructor(
+                        bridgeType,
+                        typeof(string),
+                        typeof(string))
+                    .Invoke(
+                        new object[]
+                        {
+                            "MTS3-ASCOM-IP-RED-6B-Status-" +
+                            Guid.NewGuid().ToString("N"),
+
+                            "MTS3-ASCOM-IP-RED-6B-RapUp-" +
+                            Guid.NewGuid().ToString("N")
+                        });
+
+            try
+            {
+                Assert.Null(
+                    persistenceField.GetValue(
+                        namedStatusAndRapUpBridge));
+            }
+            finally
+            {
+                Dispose(
+                    namedStatusAndRapUpBridge);
+            }
+        }
+
         private static string WaitForSingleIncidentFile(
             string directoryPath,
             TimeSpan timeout)

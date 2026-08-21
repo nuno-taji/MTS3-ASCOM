@@ -35,6 +35,7 @@ namespace ASCOM.LocalServer.Support
             LatestWinsStatusPublisher publisher;
             NamedPipeStatusTransport transport;
             NamedPipeRapUpTransport rapUp;
+            SupportIncidentPersistenceQueue persistenceQueue;
 
             TryStartDefaultStatusPipeline(
                 out provider,
@@ -45,10 +46,15 @@ namespace ASCOM.LocalServer.Support
                 eventHistory,
                 out rapUp);
 
+            TryStartDefaultIncidentPersistence(
+                eventHistory,
+                out persistenceQueue);
+
             statusProvider = provider;
             statusPublisher = publisher;
             statusTransport = transport;
             rapUpTransport = rapUp;
+            incidentPersistenceQueue = persistenceQueue;
 
             SubscribeToDiagnosticEvents();
             SubscribeToStatusChanges();
@@ -133,6 +139,43 @@ namespace ASCOM.LocalServer.Support
 
             SafeDispose(
                 statusPublisher);
+        }
+
+        private static void
+            TryStartDefaultIncidentPersistence(
+                SupportEventHistory history,
+                out SupportIncidentPersistenceQueue persistenceQueue)
+        {
+            persistenceQueue =
+                null;
+
+            SupportIncidentPersistenceQueue candidateQueue =
+                null;
+
+            try
+            {
+                var writer =
+                    new SupportIncidentFileWriter(
+                        SupportIncidentFileWriter.GetDefaultDestinationDirectory());
+
+                candidateQueue =
+                    new SupportIncidentPersistenceQueue(
+                        history,
+                        writer);
+
+                candidateQueue.Start();
+
+                persistenceQueue =
+                    candidateQueue;
+            }
+            catch
+            {
+                SafeDispose(
+                    candidateQueue);
+
+                // Disable only durable Incident persistence.
+                // Local Server and mount control must remain available.
+            }
         }
 
         private static void
