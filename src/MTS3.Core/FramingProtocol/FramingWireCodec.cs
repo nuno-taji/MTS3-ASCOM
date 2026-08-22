@@ -195,6 +195,79 @@ public static class FramingWireCodec
         return message;
     }
 
+    public static byte[] SerializeStartResult(
+        FramingStartResultWireMessage message)
+    {
+        if (message == null)
+        {
+            throw new ArgumentNullException(nameof(message));
+        }
+
+        ValidateStartResultMessage(message);
+
+        return SerializeMessage(message);
+    }
+
+    public static FramingStartResultWireMessage DeserializeStartResult(
+        byte[] payload)
+    {
+        if (payload == null)
+        {
+            throw new ArgumentNullException(nameof(payload));
+        }
+
+        ValidateJsonShape(
+            payload,
+            includeMotionFields: false,
+            "Framing Start Result",
+            includeAcceptedField: true);
+
+        FramingStartResultWireMessage message =
+            DeserializeMessage<FramingStartResultWireMessage>(
+                payload,
+                "Framing Start Result");
+
+        ValidateStartResultMessage(message);
+
+        return message;
+    }
+
+    public static byte[] SerializeStopResult(
+        FramingStopResultWireMessage message)
+    {
+        if (message == null)
+        {
+            throw new ArgumentNullException(nameof(message));
+        }
+
+        ValidateStopResultMessage(message);
+
+        return SerializeMessage(message);
+    }
+
+    public static FramingStopResultWireMessage DeserializeStopResult(
+        byte[] payload)
+    {
+        if (payload == null)
+        {
+            throw new ArgumentNullException(nameof(payload));
+        }
+
+        ValidateJsonShape(
+            payload,
+            includeMotionFields: false,
+            "Framing Stop Result",
+            includeAcceptedField: true);
+
+        FramingStopResultWireMessage message =
+            DeserializeMessage<FramingStopResultWireMessage>(
+                payload,
+                "Framing Stop Result");
+
+        ValidateStopResultMessage(message);
+
+        return message;
+    }
     private static byte[] SerializeMessage<T>(
         T message)
     {
@@ -305,7 +378,8 @@ public static class FramingWireCodec
     private static void ValidateJsonShape(
         byte[] payload,
         bool includeMotionFields,
-        string context)
+        string context,
+        bool includeAcceptedField = false)
     {
         ValidateSingleJsonObject(
             payload,
@@ -317,6 +391,7 @@ public static class FramingWireCodec
         const int axisBit = 1 << 3;
         const int directionBit = 1 << 4;
         const int speedBit = 1 << 5;
+        const int acceptedBit = 1 << 6;
 
         int allRequiredFields =
             versionBit |
@@ -329,6 +404,12 @@ public static class FramingWireCodec
                 axisBit |
                 directionBit |
                 speedBit;
+        }
+
+        if (includeAcceptedField)
+        {
+            allRequiredFields |=
+                acceptedBit;
         }
 
         int seenFields = 0;
@@ -410,6 +491,11 @@ public static class FramingWireCodec
                     case "speed" when includeMotionFields:
                         fieldBit = speedBit;
                         expectedType = "string";
+                        break;
+
+                    case "accepted" when includeAcceptedField:
+                        fieldBit = acceptedBit;
+                        expectedType = "boolean";
                         break;
 
                     default:
@@ -667,6 +753,27 @@ public static class FramingWireCodec
             "Framing Heartbeat");
     }
 
+    private static void ValidateStartResultMessage(
+        FramingStartResultWireMessage message)
+    {
+        ValidateIdentity(
+            message.Version,
+            message.Kind,
+            FramingWireProtocol.StartResultKind,
+            message.FramingSessionId,
+            "Framing Start Result");
+    }
+
+    private static void ValidateStopResultMessage(
+        FramingStopResultWireMessage message)
+    {
+        ValidateIdentity(
+            message.Version,
+            message.Kind,
+            FramingWireProtocol.StopResultKind,
+            message.FramingSessionId,
+            "Framing Stop Result");
+    }
     private static void ValidateIdentity(
         int version,
         string kind,
