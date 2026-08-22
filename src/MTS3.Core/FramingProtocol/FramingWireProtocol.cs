@@ -4,6 +4,9 @@ public static class FramingWireProtocol
 {
     public const int ProtocolVersion = 1;
 
+    public const int MaximumPayloadLength =
+        65536;
+
     public const string StartKind =
         "startFraming";
 

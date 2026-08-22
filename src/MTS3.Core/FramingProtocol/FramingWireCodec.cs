@@ -7,6 +7,86 @@ namespace MTS3.Core.FramingProtocol;
 
 public static class FramingWireCodec
 {
+    public static byte[] FramePayload(
+        byte[] payload)
+    {
+        if (payload == null)
+        {
+            throw new ArgumentNullException(nameof(payload));
+        }
+
+        int length =
+            payload.Length;
+
+        ValidatePayloadLength(length);
+
+        var frame =
+            new byte[4 + length];
+
+        frame[0] =
+            (byte)(length >> 24);
+
+        frame[1] =
+            (byte)(length >> 16);
+
+        frame[2] =
+            (byte)(length >> 8);
+
+        frame[3] =
+            (byte)length;
+
+        Buffer.BlockCopy(
+            payload,
+            0,
+            frame,
+            4,
+            length);
+
+        return frame;
+    }
+
+    public static async Task<byte[]> ReadPayloadFrameAsync(
+        Stream stream,
+        CancellationToken cancellationToken)
+    {
+        if (stream == null)
+        {
+            throw new ArgumentNullException(nameof(stream));
+        }
+
+        var prefix =
+            new byte[4];
+
+        await ReadExactlyAsync(
+                stream,
+                prefix,
+                0,
+                prefix.Length,
+                "4-byte frame prefix",
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        int payloadLength =
+            ReadBigEndianInt32(prefix);
+
+        ValidatePayloadLength(
+            payloadLength);
+
+        var payload =
+            new byte[payloadLength];
+
+        await ReadExactlyAsync(
+                stream,
+                payload,
+                0,
+                payload.Length,
+                "frame payload",
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return payload;
+    }
+
     public static byte[] SerializeStart(
         FramingStartWireMessage message)
     {
@@ -168,6 +248,58 @@ public static class FramingWireCodec
         Type type)
     {
         return new DataContractJsonSerializer(type);
+    }
+
+    private static int ReadBigEndianInt32(
+        byte[] prefix)
+    {
+        return
+            (prefix[0] << 24) |
+            (prefix[1] << 16) |
+            (prefix[2] << 8) |
+            prefix[3];
+    }
+
+    private static async Task ReadExactlyAsync(
+        Stream stream,
+        byte[] buffer,
+        int offset,
+        int count,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        int totalRead = 0;
+
+        while (totalRead < count)
+        {
+            int read =
+                await stream.ReadAsync(
+                        buffer,
+                        offset + totalRead,
+                        count - totalRead,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+            if (read == 0)
+            {
+                throw new EndOfStreamException(
+                    $"The Framing frame contains a truncated {description}.");
+            }
+
+            totalRead += read;
+        }
+    }
+
+    private static void ValidatePayloadLength(
+        int payloadLength)
+    {
+        if (payloadLength < 1 ||
+            payloadLength >
+                FramingWireProtocol.MaximumPayloadLength)
+        {
+            throw new InvalidDataException(
+                $"Framing payload length must be between 1 and {FramingWireProtocol.MaximumPayloadLength} bytes, but was {payloadLength}.");
+        }
     }
 
     private static void ValidateJsonShape(
