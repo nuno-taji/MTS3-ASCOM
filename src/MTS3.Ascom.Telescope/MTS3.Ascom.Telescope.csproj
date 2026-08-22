@@ -123,6 +123,7 @@
 
 		<Compile Include="SharedResources.cs" />
 
+		<Compile Include="FramingControl\FramingControlBridge.cs" />
 		<Compile Include="FramingControl\FramingSessionGate.cs" />
 		<Compile Include="Support\HardwareSupportStatusEvents.cs" />
 

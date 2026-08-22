@@ -127,6 +127,31 @@ namespace ASCOM.LocalServer.FramingControl
             }
         }
 
+        internal bool TryBeginStoppingForUncertainStart(
+            string sessionId)
+        {
+            if (sessionId == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(sessionId));
+            }
+
+            lock (syncRoot)
+            {
+                if (state != FramingSessionState.Idle)
+                {
+                    return false;
+                }
+
+                currentSessionId =
+                    sessionId;
+
+                state =
+                    FramingSessionState.Stopping;
+
+                return true;
+            }
+        }
         internal bool TryCompleteStop(
             string sessionId)
         {

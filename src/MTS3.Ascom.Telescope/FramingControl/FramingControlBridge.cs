@@ -1,0 +1,451 @@
+using System;
+using ASCOM.LocalServer.Support;
+using MTS3.Core.FramingProtocol;
+
+namespace ASCOM.LocalServer.FramingControl
+{
+    /// <summary>
+    /// Owns the active Framing control session boundary between
+    /// the ordered Named Pipe transport and future hardware actions.
+    /// </summary>
+    internal sealed class FramingControlBridge : IDisposable
+    {
+        private readonly object controlLock =
+            new object();
+
+        private readonly FramingSessionGate sessionGate =
+            new FramingSessionGate();
+
+        private readonly Func<
+            FramingStartWireMessage,
+            bool> startFraming;
+
+        private readonly Action stopFraming;
+        private readonly Action<Exception> reportFailure;
+
+        private readonly NamedPipeFramingTransport transport;
+
+        private bool disposed;
+
+        private bool stoppingStopSucceeded;
+        private Exception stoppingStopFailure;
+
+        internal FramingControlBridge(
+            string pipeName,
+            Func<FramingStartWireMessage, bool> startFraming,
+            Action stopFraming,
+            Action<Exception> reportFailure)
+        {
+            if (startFraming == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(startFraming));
+            }
+
+            if (stopFraming == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(stopFraming));
+            }
+
+            this.startFraming =
+                startFraming;
+
+            this.stopFraming =
+                stopFraming;
+
+            this.reportFailure =
+                reportFailure;
+
+            transport =
+                new NamedPipeFramingTransport(
+                    pipeName,
+                    HandleStart,
+                    HandleHeartbeat,
+                    HandleStop,
+                    HandleClientDisconnected,
+                    reportFailure);
+        }
+
+        internal void Start()
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    throw new ObjectDisposedException(
+                        nameof(FramingControlBridge));
+                }
+
+                transport.Start();
+            }
+        }
+
+        internal bool TryCompleteStop(
+            string sessionId)
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+
+                bool completed =
+                    sessionGate.TryCompleteStop(
+                        sessionId);
+
+                if (completed)
+                {
+                    ResetStoppingOutcome();
+                }
+
+                return completed;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed =
+                    true;
+
+                if (sessionGate.State ==
+                    FramingSessionState.Active)
+                {
+                    string sessionId =
+                        sessionGate.CurrentSessionId;
+
+                    if (sessionId != null &&
+                        sessionGate.TryBeginStopping(
+                            sessionId))
+                    {
+                        ResetStoppingOutcome();
+
+                        try
+                        {
+                            stopFraming();
+
+                            stoppingStopSucceeded =
+                                true;
+                        }
+                        catch (Exception ex)
+                        {
+                            stoppingStopFailure =
+                                ex;
+
+                            ReportFailureSafely(
+                                ex);
+                        }
+                    }
+                }
+
+                transport.Dispose();
+            }
+        }
+
+        private FramingStartResultWireMessage
+            HandleStart(
+                FramingStartWireMessage message)
+        {
+            lock (controlLock)
+            {
+                if (disposed ||
+                    sessionGate.State !=
+                        FramingSessionState.Idle)
+                {
+                    return CreateStartResult(
+                        message,
+                        false);
+                }
+
+                try
+                {
+                    bool started =
+                        startFraming(
+                            message);
+
+                    if (!started)
+                    {
+                        return CreateStartResult(
+                            message,
+                            false);
+                    }
+
+                    if (!sessionGate.TryActivate(
+                            message.FramingSessionId))
+                    {
+                        throw new InvalidOperationException(
+                            "Framing motion started, but the session " +
+                            "could not transition from Idle to Active.");
+                    }
+
+                    return CreateStartResult(
+                        message,
+                        true);
+                }
+                catch
+                {
+                    BeginUncertainStartStopping(
+                        message.FramingSessionId);
+
+                    throw;
+                }
+            }
+        }
+
+        private void HandleHeartbeat(
+            FramingHeartbeatWireMessage message)
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                sessionGate.AcceptHeartbeat(
+                    message.FramingSessionId);
+            }
+        }
+
+        private FramingStopResultWireMessage
+            HandleStop(
+                FramingStopWireMessage message)
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return CreateStopResult(
+                        message,
+                        false);
+                }
+
+                string currentSessionId =
+                    sessionGate.CurrentSessionId;
+
+                if (!string.Equals(
+                        currentSessionId,
+                        message.FramingSessionId,
+                        StringComparison.Ordinal))
+                {
+                    return CreateStopResult(
+                        message,
+                        false);
+                }
+
+                if (sessionGate.State ==
+                    FramingSessionState.Stopping)
+                {
+                    if (stoppingStopFailure != null)
+                    {
+                        throw stoppingStopFailure;
+                    }
+
+                    if (!stoppingStopSucceeded)
+                    {
+                        throw new InvalidOperationException(
+                            "Framing session is Stopping, but no " +
+                            "successful safety-stop request is recorded.");
+                    }
+
+                    return CreateStopResult(
+                        message,
+                        true);
+                }
+
+                if (sessionGate.State !=
+                    FramingSessionState.Active)
+                {
+                    return CreateStopResult(
+                        message,
+                        false);
+                }
+
+                if (!sessionGate.TryBeginStopping(
+                        message.FramingSessionId))
+                {
+                    return CreateStopResult(
+                        message,
+                        false);
+                }
+
+                ResetStoppingOutcome();
+
+                try
+                {
+                    stopFraming();
+
+                    stoppingStopSucceeded =
+                        true;
+                }
+                catch (Exception ex)
+                {
+                    stoppingStopFailure =
+                        ex;
+
+                    throw;
+                }
+
+                return CreateStopResult(
+                    message,
+                    true);
+            }
+        }
+
+        private void HandleClientDisconnected()
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                if (sessionGate.State ==
+                    FramingSessionState.Idle)
+                {
+                    return;
+                }
+
+                if (sessionGate.State ==
+                    FramingSessionState.Stopping)
+                {
+                    if (stoppingStopFailure != null)
+                    {
+                        throw stoppingStopFailure;
+                    }
+
+                    if (!stoppingStopSucceeded)
+                    {
+                        throw new InvalidOperationException(
+                            "Framing client disconnected while the " +
+                            "session was Stopping without a confirmed " +
+                            "safety-stop request.");
+                    }
+
+                    return;
+                }
+
+                string sessionId =
+                    sessionGate.CurrentSessionId;
+
+                if (sessionId == null ||
+                    !sessionGate.TryBeginStopping(
+                        sessionId))
+                {
+                    throw new InvalidOperationException(
+                        "Active Framing session could not enter Stopping " +
+                        "during client disconnect.");
+                }
+
+                ResetStoppingOutcome();
+
+                try
+                {
+                    stopFraming();
+
+                    stoppingStopSucceeded =
+                        true;
+                }
+                catch (Exception ex)
+                {
+                    stoppingStopFailure =
+                        ex;
+
+                    throw;
+                }
+            }
+        }
+
+        private void BeginUncertainStartStopping(
+            string sessionId)
+        {
+            sessionGate.TryBeginStoppingForUncertainStart(
+                sessionId);
+
+            ResetStoppingOutcome();
+
+            try
+            {
+                stopFraming();
+
+                stoppingStopSucceeded =
+                    true;
+            }
+            catch (Exception ex)
+            {
+                stoppingStopFailure =
+                    ex;
+
+                // Preserve the original Start exception as the
+                // connection-origin failure, but retain this safety
+                // failure so disconnect handling fails closed.
+                ReportFailureSafely(
+                    ex);
+            }
+        }
+
+        private void ResetStoppingOutcome()
+        {
+            stoppingStopSucceeded =
+                false;
+
+            stoppingStopFailure =
+                null;
+        }
+
+        private void ReportFailureSafely(
+            Exception exception)
+        {
+            if (reportFailure == null)
+            {
+                return;
+            }
+
+            try
+            {
+                reportFailure(
+                    exception);
+            }
+            catch
+            {
+                // Diagnostic reporting must never replace the
+                // safety-control result.
+            }
+        }
+
+        private static FramingStartResultWireMessage
+            CreateStartResult(
+                FramingStartWireMessage message,
+                bool accepted)
+        {
+            return
+                new FramingStartResultWireMessage(
+                    FramingWireProtocol.ProtocolVersion,
+                    FramingWireProtocol.StartResultKind,
+                    message.FramingSessionId,
+                    accepted);
+        }
+
+        private static FramingStopResultWireMessage
+            CreateStopResult(
+                FramingStopWireMessage message,
+                bool accepted)
+        {
+            return
+                new FramingStopResultWireMessage(
+                    FramingWireProtocol.ProtocolVersion,
+                    FramingWireProtocol.StopResultKind,
+                    message.FramingSessionId,
+                    accepted);
+        }
+    }
+}
