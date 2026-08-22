@@ -4,6 +4,18 @@ public static class FramingWireProtocol
 {
     public const int ProtocolVersion = 1;
 
+    public const string FramingPipeNamePrefix =
+        "ASCOM.MtsMTS3Telescope.Center.Framing.v1.Session-";
+
+    public static string CreateFramingPipeName(
+        int sessionId)
+    {
+        return
+            FramingPipeNamePrefix +
+            sessionId.ToString(
+                System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     public const int MaximumPayloadLength =
         65536;
 
