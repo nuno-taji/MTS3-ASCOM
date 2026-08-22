@@ -16,6 +16,12 @@ public static class FramingWireProtocol
     public const string HeartbeatKind =
         "framingHeartbeat";
 
+    public const string StartResultKind =
+        "startFramingResult";
+
+    public const string StopResultKind =
+        "stopFramingResult";
+
     public const string AxisPrimary =
         "primary";
 
