@@ -7,6 +7,89 @@ namespace MTS3.Core.FramingProtocol;
 
 public static class FramingWireCodec
 {
+    public static string ReadMessageKind(
+        byte[] payload)
+    {
+        if (payload == null)
+        {
+            throw new ArgumentNullException(nameof(payload));
+        }
+
+        const string context =
+            "Framing message";
+
+        ValidateSingleJsonObject(
+            payload,
+            context);
+
+        bool sawKind = false;
+        string? kind = null;
+
+        try
+        {
+            using XmlDictionaryReader reader =
+                JsonReaderWriterFactory.CreateJsonReader(
+                    payload,
+                    XmlDictionaryReaderQuotas.Max);
+
+            while (reader.Read())
+            {
+                if (reader.NodeType != XmlNodeType.Element ||
+                    reader.Depth != 1 ||
+                    !string.Equals(
+                        reader.LocalName,
+                        "kind",
+                        StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (sawKind)
+                {
+                    throw new InvalidDataException(
+                        "The Framing message payload contains duplicate field 'kind'.");
+                }
+
+                sawKind = true;
+
+                string? jsonType =
+                    reader.GetAttribute("type");
+
+                if (!string.Equals(
+                        jsonType,
+                        "string",
+                        StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        "The Framing message field 'kind' must be a JSON string.");
+                }
+
+                using (XmlReader subtree =
+                       reader.ReadSubtree())
+                {
+                    subtree.Read();
+
+                    kind =
+                        subtree.ReadElementContentAsString();
+                }
+            }
+        }
+        catch (XmlException ex)
+        {
+            throw new InvalidDataException(
+                "The Framing message payload contains malformed JSON or does not match the version 1 contract.",
+                ex);
+        }
+
+        if (!sawKind ||
+            kind == null)
+        {
+            throw new InvalidDataException(
+                "The Framing message payload is missing required field 'kind'.");
+        }
+
+        return kind;
+    }
     public static byte[] FramePayload(
         byte[] payload)
     {
