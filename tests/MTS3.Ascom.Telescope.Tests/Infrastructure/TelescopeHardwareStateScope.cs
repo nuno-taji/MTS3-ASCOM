@@ -35,7 +35,9 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             TelescopeHardwareMembers.MoveAxisStartedUtc,
             TelescopeHardwareMembers.HasMoveAxisMotionStarted,
             TelescopeHardwareMembers.LastMoveAxisMotionUtc,
-            TelescopeHardwareMembers.MoveAxisStoppingStartedUtc
+            TelescopeHardwareMembers.MoveAxisStoppingStartedUtc,
+
+            TelescopeHardwareMembers.FramingHardwareState
         };
 
         private readonly DriverReflection reflection;

@@ -21,6 +21,7 @@ using ASCOM.DeviceInterface;
 using ASCOM.LocalServer.Support;
 using ASCOM.Utilities;
 using MTS3.Core.Communication;
+using MTS3.Core.FramingProtocol;
 using MTS3.Core.Protocol;
 using MTS3.Core.Safety;
 
@@ -173,6 +174,19 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
         private static DateTime moveAxisStoppingStartedUtc =
             DateTime.MinValue;
+
+        /// <summary>
+        /// Driver-side state used to prevent overlapping Framing starts
+        /// and to arbitrate Framing against other mount motion.
+        /// </summary>
+        private enum FramingHardwareState
+        {
+            Idle,
+            Active
+        }
+
+        private static FramingHardwareState framingHardwareState =
+            FramingHardwareState.Idle;
 
         /// <summary>
         /// Initializes a new instance of the device Hardware class.
@@ -501,6 +515,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 connectedState = false;
                 ResetSlewTrackingState();
                 ResetMoveAxisState();
+                framingHardwareState =
+                    FramingHardwareState.Idle;
                 uniqueIds.Clear();
             }
 
@@ -534,9 +550,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         }
 
         /// <summary>
-        /// Determines whether the final ASCOM client disconnect should send
-        /// a stop-all-motion command for an active driver-managed GOTO or
-        /// MoveAxis operation.
+        /// Determines whether final hardware teardown should send a
+        /// stop-all-motion command for an active driver-managed GOTO,
+        /// MoveAxis or Framing operation.
         ///
         /// A Stopping state is excluded because its stop command has already
         /// been sent.
@@ -554,7 +570,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 moveAxisState == MoveAxisState.PrimaryPositive ||
                 moveAxisState == MoveAxisState.PrimaryNegative ||
                 moveAxisState == MoveAxisState.SecondaryPositive ||
-                moveAxisState == MoveAxisState.SecondaryNegative;
+                moveAxisState == MoveAxisState.SecondaryNegative ||
+                framingHardwareState == FramingHardwareState.Active;
         }
 
         private static bool HasSlewStoppingTimedOut(DateTime nowUtc)
@@ -874,6 +891,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                             ResetSlewTrackingState();
                             ResetMoveAxisState();
+                            framingHardwareState =
+                                FramingHardwareState.Idle;
                         }
 
                         LogMessage(
@@ -1786,6 +1805,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 }
 
                 if (Rate != 0.0 &&
+                    framingHardwareState != FramingHardwareState.Idle)
+                {
+                    LogMessage(
+                        "MoveAxis",
+                        $"Rejected non-zero request because Framing state is " +
+                        $"{framingHardwareState}.");
+
+                    throw new ASCOM.InvalidOperationException(
+                        "MoveAxis cannot start while a Framing operation is in progress.");
+                }
+
+                if (Rate != 0.0 &&
                     slewTrackingState != SlewTrackingState.Idle)
                 {
                     LogMessage(
@@ -2091,6 +2122,57 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
         }
 
+
+        /// <summary>
+        /// Attempts to start one Framing motion through the shared
+        /// hardware-control boundary.
+        /// </summary>
+        internal static bool TryStartFraming(
+            FramingStartWireMessage message)
+        {
+            if (message == null)
+            {
+                throw new ArgumentNullException(nameof(message));
+            }
+
+            lock (connectionLock)
+            {
+                if (!connectedState ||
+                    protocol == null)
+                {
+                    return false;
+                }
+
+                if (slewTrackingState != SlewTrackingState.Idle ||
+                    moveAxisState != MoveAxisState.Idle ||
+                    framingHardwareState != FramingHardwareState.Idle)
+                {
+                    return false;
+                }
+
+                // FC-4B0 intentionally enables only the already-defined
+                // FAST / primary-positive path. FINE remains unselected
+                // until its real hardware speed is verified.
+                if (message.Speed != FramingWireProtocol.SpeedFast ||
+                    message.Axis != FramingWireProtocol.AxisPrimary ||
+                    message.Direction != FramingWireProtocol.DirectionPositive)
+                {
+                    return false;
+                }
+
+                protocol.SelectFindSpeed();
+
+                // Enter Active before the directional command. If that
+                // command fails, physical motion is uncertain, so the
+                // hardware state must not silently return to Idle.
+                framingHardwareState =
+                    FramingHardwareState.Active;
+
+                protocol.MoveEast();
+
+                return true;
+            }
+        }
 
         /// <summary>
         /// Move the telescope to its park position, stop all motion (or restrict to a small safe range), and set <see cref="AtPark" /> to True.
@@ -2632,6 +2714,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             ValidateEquatorialSlewCoordinates(
                 rightAscension,
                 declination);
+
+            if (framingHardwareState != FramingHardwareState.Idle)
+            {
+                throw new ASCOM.InvalidOperationException(
+                    "GOTO cannot start while a Framing operation is in progress.");
+            }
 
             if (slewTrackingState != SlewTrackingState.Idle ||
                 moveAxisState != MoveAxisState.Idle)
