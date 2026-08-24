@@ -50,6 +50,228 @@ namespace ASCOM.LocalServer
         #region Local Server entry point (main)
 
         /// <summary>
+        /// Creates the process-owned Framing control bridge for the
+        /// current Windows session without starting its transport.
+        /// </summary>
+        internal static
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge
+            CreateFramingControlBridge(
+                Action requestStopProgress)
+        {
+            if (requestStopProgress == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestStopProgress));
+            }
+
+            string pipeName =
+                global::MTS3.Core.FramingProtocol.FramingWireProtocol
+                    .CreateFramingPipeName(
+                        Process.GetCurrentProcess().SessionId);
+
+            return
+                new global::ASCOM.LocalServer.FramingControl.FramingControlBridge(
+                    pipeName,
+                    global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
+                        .TryStartFraming,
+                    global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
+                        .StopFraming,
+                    requestStopProgress,
+                    null);
+        }
+
+        /// <summary>
+        /// Starts the optional Framing control bridge without allowing
+        /// Framing IPC startup failure to terminate the Local Server.
+        /// </summary>
+        internal static bool TryStartFramingControlBridge(
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge)
+        {
+            if (framingBridge == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                framingBridge.Start();
+                return true;
+            }
+            catch
+            {
+                try
+                {
+                    framingBridge.Dispose();
+                }
+                catch
+                {
+                    // Framing IPC is optional. Cleanup failure must not
+                    // replace the original fail-soft startup result.
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Creates the asynchronous Main-thread request used after a
+        /// successful Framing STOP. Calling the returned action only
+        /// posts the Timer-start action; it does not start the Timer
+        /// synchronously on the Named Pipe callback thread.
+        /// </summary>
+        internal static Action CreateFramingStopProgressRequest(
+            SynchronizationContext synchronizationContext,
+            Action startProgressTimer)
+        {
+            if (synchronizationContext == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(synchronizationContext));
+            }
+
+            if (startProgressTimer == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(startProgressTimer));
+            }
+
+            return
+                () => synchronizationContext.Post(
+                    state => startProgressTimer(),
+                    null);
+        }
+        /// <summary>
+        /// Creates the disabled Framing physical-stop progress Timer.
+        /// The Local Server lifecycle owner decides when to start it.
+        /// </summary>
+        internal static System.Windows.Forms.Timer
+            CreateFramingStopProgressTimer(
+                global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
+                Func<bool> progressFramingStop)
+        {
+            if (framingBridge == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(framingBridge));
+            }
+
+            if (progressFramingStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(progressFramingStop));
+            }
+
+            System.Windows.Forms.Timer timer =
+                new System.Windows.Forms.Timer
+                {
+                    Interval = 500
+                };
+
+            timer.Tick +=
+                (sender, eventArgs) =>
+                {
+                    try
+                    {
+                        if (framingBridge.TryProgressStop(
+                                progressFramingStop))
+                        {
+                            timer.Stop();
+                        }
+                    }
+                    catch
+                    {
+                        // Physical-stop confirmation is fail-closed.
+                        // A progress failure keeps Framing Stopping and
+                        // leaves the progress Timer enabled for a later
+                        // attempt without terminating the message loop.
+                    }
+                };
+
+            return timer;
+        }
+
+        /// <summary>
+        /// Activates the optional Framing control transport while
+        /// leaving the physical-stop progress Timer disabled until
+        /// a successful STOP requests progression.
+        /// </summary>
+        internal static bool TryActivateFramingControlBridge(
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
+            System.Windows.Forms.Timer framingProgressTimer)
+        {
+            if (framingBridge == null ||
+                framingProgressTimer == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                if (!TryStartFramingControlBridge(
+                        framingBridge))
+                {
+                    DisposeFramingControlResources(
+                        framingBridge,
+                        framingProgressTimer);
+
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception)
+            {
+                DisposeFramingControlResources(
+                    framingBridge,
+                    framingProgressTimer);
+
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Releases process-owned Framing resources without allowing
+        /// optional Framing cleanup failure to block later shutdown.
+        /// </summary>
+        internal static void DisposeFramingControlResources(
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
+            System.Windows.Forms.Timer framingProgressTimer)
+        {
+            if (framingProgressTimer != null)
+            {
+                try
+                {
+                    framingProgressTimer.Stop();
+                }
+                catch (Exception)
+                {
+                    // Continue with remaining optional cleanup.
+                }
+
+                try
+                {
+                    framingProgressTimer.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Continue to the Framing bridge cleanup.
+                }
+            }
+
+            if (framingBridge != null)
+            {
+                try
+                {
+                    framingBridge.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Framing cleanup must not block Local Server shutdown.
+                }
+            }
+        }
+
+        /// <summary>
         /// Main server entry point
         /// </summary>
         /// <param name="args">Command line parameters</param>
@@ -83,6 +305,26 @@ namespace ASCOM.LocalServer
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            SynchronizationContext framingSynchronizationContext =
+                null;
+
+            try
+            {
+                framingSynchronizationContext =
+                    new System.Windows.Forms.WindowsFormsSynchronizationContext();
+
+                SynchronizationContext.SetSynchronizationContext(
+                    framingSynchronizationContext);
+            }
+            catch (Exception)
+            {
+                // Framing is optional. If the Main-thread marshal
+                // context cannot be established, normal Local Server
+                // startup continues and Framing is disabled later.
+                framingSynchronizationContext =
+                    null;
+            }
+
             // Register the class factories of the served objects
             TL.LogMessage("Main", $"Registering class factories");
             bool registrationSucceeded;
@@ -111,6 +353,59 @@ namespace ASCOM.LocalServer
             StartGarbageCollection(10000);
             TL.LogMessage("Main", $"Garbage collector thread started");
 
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge =
+                null;
+
+            System.Windows.Forms.Timer framingProgressTimer =
+                null;
+
+            try
+            {
+                Action requestStopProgress =
+                    CreateFramingStopProgressRequest(
+                        framingSynchronizationContext,
+                        () =>
+                        {
+                            if (framingProgressTimer != null)
+                            {
+                                framingProgressTimer.Start();
+                            }
+                        });
+
+                framingBridge =
+                    CreateFramingControlBridge(
+                        requestStopProgress);
+
+                framingProgressTimer =
+                    CreateFramingStopProgressTimer(
+                        framingBridge,
+                        global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
+                            .ProgressFramingStop);
+
+                if (!TryActivateFramingControlBridge(
+                        framingBridge,
+                        framingProgressTimer))
+                {
+                    framingBridge =
+                        null;
+
+                    framingProgressTimer =
+                        null;
+
+                    TL.LogMessage(
+                        "Main",
+                        "Framing control startup was unavailable. " +
+                        "Local server will continue without Framing control.");
+                }
+            }
+            catch (Exception ex)
+            {
+                TL.LogMessageCrLf(
+                    "Main",
+                    $"Framing control startup failed and was disabled. " +
+                    $"Local server will continue without Framing control.\r\n{ex}");
+            }
+
             // Start the message loop to serialize incoming calls to the served driver COM objects.
             try
             {
@@ -120,6 +415,10 @@ namespace ASCOM.LocalServer
             }
             finally
             {
+                DisposeFramingControlResources(
+                    framingBridge,
+                    framingProgressTimer);
+
                 supportBridge.Dispose();
 
                 // Revoke the class factories immediately without waiting until the thread has stopped

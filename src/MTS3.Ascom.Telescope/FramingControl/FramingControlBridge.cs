@@ -21,6 +21,7 @@ namespace ASCOM.LocalServer.FramingControl
             bool> startFraming;
 
         private readonly Action stopFraming;
+        private readonly Action requestStopProgress;
         private readonly Action<Exception> reportFailure;
 
         private readonly NamedPipeFramingTransport transport;
@@ -35,6 +36,21 @@ namespace ASCOM.LocalServer.FramingControl
             Func<FramingStartWireMessage, bool> startFraming,
             Action stopFraming,
             Action<Exception> reportFailure)
+            : this(
+                pipeName,
+                startFraming,
+                stopFraming,
+                () => { },
+                reportFailure)
+        {
+        }
+
+        internal FramingControlBridge(
+            string pipeName,
+            Func<FramingStartWireMessage, bool> startFraming,
+            Action stopFraming,
+            Action requestStopProgress,
+            Action<Exception> reportFailure)
         {
             if (startFraming == null)
             {
@@ -48,11 +64,20 @@ namespace ASCOM.LocalServer.FramingControl
                     nameof(stopFraming));
             }
 
+            if (requestStopProgress == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestStopProgress));
+            }
+
             this.startFraming =
                 startFraming;
 
             this.stopFraming =
                 stopFraming;
+
+            this.requestStopProgress =
+                requestStopProgress;
 
             this.reportFailure =
                 reportFailure;
@@ -87,6 +112,78 @@ namespace ASCOM.LocalServer.FramingControl
             lock (controlLock)
             {
                 if (disposed)
+                {
+                    return false;
+                }
+
+                bool completed =
+                    sessionGate.TryCompleteStop(
+                        sessionId);
+
+                if (completed)
+                {
+                    ResetStoppingOutcome();
+                }
+
+                return completed;
+            }
+        }
+
+        /// <summary>
+        /// Performs one synchronous physical-stop progression attempt.
+        ///
+        /// The hardware callback is deliberately invoked without holding
+        /// controlLock. If physical stop is confirmed, only the same
+        /// captured Framing session may transition from Stopping to Idle.
+        /// </summary>
+        internal bool TryProgressStop(
+            Func<bool> progressFramingStop)
+        {
+            if (progressFramingStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(progressFramingStop));
+            }
+
+            string sessionId;
+
+            lock (controlLock)
+            {
+                if (disposed ||
+                    sessionGate.State !=
+                        FramingSessionState.Stopping ||
+                    !stoppingStopSucceeded ||
+                    stoppingStopFailure != null)
+                {
+                    return false;
+                }
+
+                sessionId =
+                    sessionGate.CurrentSessionId;
+
+                if (sessionId == null)
+                {
+                    return false;
+                }
+            }
+
+            bool physicalStopConfirmed =
+                progressFramingStop();
+
+            if (!physicalStopConfirmed)
+            {
+                return false;
+            }
+
+            lock (controlLock)
+            {
+                if (disposed ||
+                    sessionGate.State !=
+                        FramingSessionState.Stopping ||
+                    !string.Equals(
+                        sessionGate.CurrentSessionId,
+                        sessionId,
+                        StringComparison.Ordinal))
                 {
                     return false;
                 }
@@ -285,6 +382,8 @@ namespace ASCOM.LocalServer.FramingControl
 
                     stoppingStopSucceeded =
                         true;
+
+                    RequestStopProgressSafely();
                 }
                 catch (Exception ex)
                 {
@@ -354,6 +453,8 @@ namespace ASCOM.LocalServer.FramingControl
 
                     stoppingStopSucceeded =
                         true;
+
+                    RequestStopProgressSafely();
                 }
                 catch (Exception ex)
                 {
@@ -379,6 +480,8 @@ namespace ASCOM.LocalServer.FramingControl
 
                 stoppingStopSucceeded =
                     true;
+
+                RequestStopProgressSafely();
             }
             catch (Exception ex)
             {
@@ -388,6 +491,22 @@ namespace ASCOM.LocalServer.FramingControl
                 // Preserve the original Start exception as the
                 // connection-origin failure, but retain this safety
                 // failure so disconnect handling fails closed.
+                ReportFailureSafely(
+                    ex);
+            }
+        }
+
+        private void RequestStopProgressSafely()
+        {
+            try
+            {
+                requestStopProgress();
+            }
+            catch (Exception ex)
+            {
+                // A successful hardware safety-stop remains successful.
+                // Progression arming failure is diagnostic and fail-closed:
+                // the Framing session remains Stopping.
                 ReportFailureSafely(
                     ex);
             }
