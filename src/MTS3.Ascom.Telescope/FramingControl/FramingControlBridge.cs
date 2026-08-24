@@ -23,10 +23,12 @@ namespace ASCOM.LocalServer.FramingControl
         private readonly Action stopFraming;
         private readonly Action requestStopProgress;
         private readonly Action<Exception> reportFailure;
+        private readonly Func<TimeSpan> getMonotonicElapsed;
 
         private readonly NamedPipeFramingTransport transport;
 
         private bool disposed;
+        private TimeSpan? heartbeatLeaseElapsed;
 
         private bool stoppingStopSucceeded;
         private Exception stoppingStopFailure;
@@ -51,6 +53,23 @@ namespace ASCOM.LocalServer.FramingControl
             Action stopFraming,
             Action requestStopProgress,
             Action<Exception> reportFailure)
+            : this(
+                pipeName,
+                startFraming,
+                stopFraming,
+                requestStopProgress,
+                reportFailure,
+                CreateMonotonicElapsedSource())
+        {
+        }
+
+        internal FramingControlBridge(
+            string pipeName,
+            Func<FramingStartWireMessage, bool> startFraming,
+            Action stopFraming,
+            Action requestStopProgress,
+            Action<Exception> reportFailure,
+            Func<TimeSpan> getMonotonicElapsed)
         {
             if (startFraming == null)
             {
@@ -70,6 +89,12 @@ namespace ASCOM.LocalServer.FramingControl
                     nameof(requestStopProgress));
             }
 
+            if (getMonotonicElapsed == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(getMonotonicElapsed));
+            }
+
             this.startFraming =
                 startFraming;
 
@@ -81,6 +106,9 @@ namespace ASCOM.LocalServer.FramingControl
 
             this.reportFailure =
                 reportFailure;
+
+            this.getMonotonicElapsed =
+                getMonotonicElapsed;
 
             transport =
                 new NamedPipeFramingTransport(
@@ -201,6 +229,68 @@ namespace ASCOM.LocalServer.FramingControl
             }
         }
 
+        internal bool TryHandleHeartbeatTimeout(
+            TimeSpan timeout)
+        {
+            lock (controlLock)
+            {
+                if (disposed ||
+                    sessionGate.State !=
+                        FramingSessionState.Active)
+                {
+                    return false;
+                }
+
+                if (!heartbeatLeaseElapsed.HasValue)
+                {
+                    throw new InvalidOperationException(
+                        "Active Framing session has no Heartbeat " +
+                        "lease baseline.");
+                }
+
+                TimeSpan now =
+                    getMonotonicElapsed();
+
+                if (now - heartbeatLeaseElapsed.Value <
+                    timeout)
+                {
+                    return false;
+                }
+
+                string sessionId =
+                    sessionGate.CurrentSessionId;
+
+                if (sessionId == null ||
+                    !sessionGate.TryBeginStopping(
+                        sessionId))
+                {
+                    throw new InvalidOperationException(
+                        "Expired Framing Heartbeat lease could not " +
+                        "transition the active session to Stopping.");
+                }
+
+                ResetStoppingOutcome();
+
+                try
+                {
+                    stopFraming();
+
+                    stoppingStopSucceeded =
+                        true;
+
+                    RequestStopProgressSafely();
+
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    stoppingStopFailure =
+                        ex;
+
+                    throw;
+                }
+            }
+        }
         public void Dispose()
         {
             lock (controlLock)
@@ -275,6 +365,9 @@ namespace ASCOM.LocalServer.FramingControl
                             false);
                     }
 
+                    TimeSpan leaseElapsed =
+                        getMonotonicElapsed();
+
                     if (!sessionGate.TryActivate(
                             message.FramingSessionId))
                     {
@@ -282,6 +375,9 @@ namespace ASCOM.LocalServer.FramingControl
                             "Framing motion started, but the session " +
                             "could not transition from Idle to Active.");
                     }
+
+                    heartbeatLeaseElapsed =
+                        leaseElapsed;
 
                     return CreateStartResult(
                         message,
@@ -307,8 +403,12 @@ namespace ASCOM.LocalServer.FramingControl
                     return;
                 }
 
-                sessionGate.AcceptHeartbeat(
-                    message.FramingSessionId);
+                if (sessionGate.AcceptHeartbeat(
+                        message.FramingSessionId))
+                {
+                    heartbeatLeaseElapsed =
+                        getMonotonicElapsed();
+                }
             }
         }
 
@@ -512,6 +612,15 @@ namespace ASCOM.LocalServer.FramingControl
             }
         }
 
+        private static Func<TimeSpan>
+            CreateMonotonicElapsedSource()
+        {
+            System.Diagnostics.Stopwatch stopwatch =
+                System.Diagnostics.Stopwatch.StartNew();
+
+            return
+                () => stopwatch.Elapsed;
+        }
         private void ResetStoppingOutcome()
         {
             stoppingStopSucceeded =
