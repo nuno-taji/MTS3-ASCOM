@@ -37,7 +37,11 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
             TelescopeHardwareMembers.LastMoveAxisMotionUtc,
             TelescopeHardwareMembers.MoveAxisStoppingStartedUtc,
 
-            TelescopeHardwareMembers.FramingHardwareState
+            TelescopeHardwareMembers.FramingHardwareState,
+            TelescopeHardwareMembers.HasPreviousFramingCoordinates,
+            TelescopeHardwareMembers.PreviousFramingRightAscension,
+            TelescopeHardwareMembers.PreviousFramingDeclination,
+            TelescopeHardwareMembers.LastFramingMotionUtc
         };
 
         private readonly DriverReflection reflection;

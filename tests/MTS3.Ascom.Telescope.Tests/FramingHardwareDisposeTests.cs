@@ -51,6 +51,32 @@ namespace MTS3.Ascom.Telescope.Tests
                     TelescopeHardwareMembers.FramingHardwareState,
                     active);
 
+                DateTime seededLastMotionUtc =
+                    new DateTime(
+                        2026,
+                        8,
+                        24,
+                        5,
+                        6,
+                        7,
+                        DateTimeKind.Utc);
+
+                scope.WriteHardwareField(
+                    TelescopeHardwareMembers.HasPreviousFramingCoordinates,
+                    true);
+
+                scope.WriteHardwareField(
+                    TelescopeHardwareMembers.PreviousFramingRightAscension,
+                    8.75);
+
+                scope.WriteHardwareField(
+                    TelescopeHardwareMembers.PreviousFramingDeclination,
+                    -23.5);
+
+                scope.WriteHardwareField(
+                    TelescopeHardwareMembers.LastFramingMotionUtc,
+                    seededLastMotionUtc);
+
                 fake.EnqueueResult(
                     TransportOperationKind.Send,
                     Lx200Commands.StopAllMotion);
@@ -106,6 +132,25 @@ namespace MTS3.Ascom.Telescope.Tests
                 Assert.Equal(
                     "Idle",
                     framingState.ToString());
+
+                Assert.False(
+                    reflection.ReadHardwareField<bool>(
+                        TelescopeHardwareMembers.HasPreviousFramingCoordinates));
+
+                Assert.Equal(
+                    0.0,
+                    reflection.ReadHardwareField<double>(
+                        TelescopeHardwareMembers.PreviousFramingRightAscension));
+
+                Assert.Equal(
+                    0.0,
+                    reflection.ReadHardwareField<double>(
+                        TelescopeHardwareMembers.PreviousFramingDeclination));
+
+                Assert.Equal(
+                    DateTime.MinValue,
+                    reflection.ReadHardwareField<DateTime>(
+                        TelescopeHardwareMembers.LastFramingMotionUtc));
             }
             finally
             {

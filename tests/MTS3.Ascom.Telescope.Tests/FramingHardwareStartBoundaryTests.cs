@@ -69,6 +69,30 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void FramingStopping_RequestIsRejectedWithoutMountCommand()
+        {
+            using (var context = new DriverTestContext())
+            {
+                object stopping =
+                    context.Reflection.ReadPrivateEnumValue(
+                        "FramingHardwareState",
+                        "Stopping");
+
+                context.Scope.WriteHardwareField(
+                    TelescopeHardwareMembers.FramingHardwareState,
+                    stopping);
+
+                bool accepted =
+                    InvokeTryStartFraming(
+                        context.Reflection,
+                        CreateFastStartMessage());
+
+                Assert.False(accepted);
+                Assert.Empty(context.Fake.Commands);
+            }
+        }
+
+        [Fact]
         public void ConnectedIdle_FastPrimaryPositive_StartsOnceAndRejectsDuplicate()
         {
             using (var context = new DriverTestContext())

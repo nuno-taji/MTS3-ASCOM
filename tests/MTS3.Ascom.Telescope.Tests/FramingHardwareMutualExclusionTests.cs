@@ -66,6 +66,184 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void FramingStopping_GotoStartIsRejectedWithoutMountCommand()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SetFramingStopping(context);
+
+                Exception actual =
+                    Record.Exception(
+                        () => context.Reflection
+                            .InvokeSlewToCoordinatesAsync(
+                                12.0,
+                                -5.0));
+
+                Assert.NotNull(actual);
+                Assert.Equal(
+                    "ASCOM.InvalidOperationException",
+                    actual.GetType().FullName);
+
+                Assert.Contains(
+                    "Framing",
+                    actual.Message);
+
+                Assert.Empty(
+                    context.Fake.Commands);
+            }
+        }
+
+        [Fact]
+        public void FramingStopping_MoveAxisStartIsRejectedWithoutMountCommand()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SetFramingStopping(context);
+
+                Exception actual =
+                    Record.Exception(
+                        () => context.Reflection.InvokeMoveAxis(
+                            Guid.NewGuid(),
+                            "axisPrimary",
+                            MoveAxisRatePolicy
+                                .SupportedRateDegreesPerSecond));
+
+                Assert.NotNull(actual);
+                Assert.Equal(
+                    "ASCOM.InvalidOperationException",
+                    actual.GetType().FullName);
+
+                Assert.Contains(
+                    "Framing",
+                    actual.Message);
+
+                Assert.Empty(
+                    context.Fake.Commands);
+            }
+        }
+
+        [Fact]
+        public void FramingActive_SlewToTarget_IsRejectedBeforeMountIo()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SetFramingActive(context);
+
+                Exception actual =
+                    Record.Exception(
+                        () => context.Reflection.InvokeHardwareMethod(
+                            "SlewToTarget",
+                            Type.EmptyTypes));
+
+                Assert.NotNull(actual);
+                Assert.Equal(
+                    "ASCOM.InvalidOperationException",
+                    actual.GetType().FullName);
+
+                Assert.Contains(
+                    "Framing",
+                    actual.Message);
+
+                Assert.Empty(
+                    context.Fake.Commands);
+            }
+        }
+
+        [Fact]
+        public void FramingActive_SlewToTargetAsync_IsRejectedBeforeMountIo()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SetFramingActive(context);
+
+                Exception actual =
+                    Record.Exception(
+                        () => context.Reflection.InvokeHardwareMethod(
+                            "SlewToTargetAsync",
+                            Type.EmptyTypes));
+
+                Assert.NotNull(actual);
+                Assert.Equal(
+                    "ASCOM.InvalidOperationException",
+                    actual.GetType().FullName);
+
+                Assert.Contains(
+                    "Framing",
+                    actual.Message);
+
+                Assert.Empty(
+                    context.Fake.Commands);
+            }
+        }
+
+        [Fact]
+        public void FramingStopping_SlewToTarget_IsRejectedBeforeMountIo()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SetFramingStopping(context);
+
+                Exception actual =
+                    Record.Exception(
+                        () => context.Reflection.InvokeHardwareMethod(
+                            "SlewToTarget",
+                            Type.EmptyTypes));
+
+                Assert.NotNull(actual);
+                Assert.Equal(
+                    "ASCOM.InvalidOperationException",
+                    actual.GetType().FullName);
+
+                Assert.Contains(
+                    "Framing",
+                    actual.Message);
+
+                Assert.Empty(
+                    context.Fake.Commands);
+            }
+        }
+
+        [Fact]
+        public void FramingStopping_SlewToTargetAsync_IsRejectedBeforeMountIo()
+        {
+            using (var context = new DriverTestContext())
+            {
+                SetFramingStopping(context);
+
+                Exception actual =
+                    Record.Exception(
+                        () => context.Reflection.InvokeHardwareMethod(
+                            "SlewToTargetAsync",
+                            Type.EmptyTypes));
+
+                Assert.NotNull(actual);
+                Assert.Equal(
+                    "ASCOM.InvalidOperationException",
+                    actual.GetType().FullName);
+
+                Assert.Contains(
+                    "Framing",
+                    actual.Message);
+
+                Assert.Empty(
+                    context.Fake.Commands);
+            }
+        }
+
+        private static void SetFramingStopping(
+            DriverTestContext context)
+        {
+            object stopping =
+                context.Reflection.ReadPrivateEnumValue(
+                    "FramingHardwareState",
+                    "Stopping");
+
+            context.Scope.WriteHardwareField(
+                TelescopeHardwareMembers.FramingHardwareState,
+                stopping);
+        }
+
         private static void SetFramingActive(
             DriverTestContext context)
         {

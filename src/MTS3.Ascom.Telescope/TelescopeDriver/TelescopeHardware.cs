@@ -182,11 +182,20 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private enum FramingHardwareState
         {
             Idle,
-            Active
+            Active,
+            Stopping
         }
 
         private static FramingHardwareState framingHardwareState =
             FramingHardwareState.Idle;
+
+        private static bool hasPreviousFramingCoordinates;
+
+        private static double previousFramingRightAscension;
+        private static double previousFramingDeclination;
+
+        private static DateTime lastFramingMotionUtc =
+            DateTime.MinValue;
 
         /// <summary>
         /// Initializes a new instance of the device Hardware class.
@@ -515,6 +524,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 connectedState = false;
                 ResetSlewTrackingState();
                 ResetMoveAxisState();
+                ResetFramingStopMonitoringState();
                 framingHardwareState =
                     FramingHardwareState.Idle;
                 uniqueIds.Clear();
@@ -891,6 +901,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                             ResetSlewTrackingState();
                             ResetMoveAxisState();
+                            ResetFramingStopMonitoringState();
                             framingHardwareState =
                                 FramingHardwareState.Idle;
                         }
@@ -1048,7 +1059,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         #region ITelescope Implementation
 
         /// <summary>
-        /// Stops a GOTO or MoveAxis operation in progress.
+        /// Stops a GOTO, MoveAxis, or Framing operation in progress.
         /// </summary>
         internal static void AbortSlew()
         {
@@ -1078,13 +1089,21 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 bool moveAxisStopping =
                     IsMoveAxisStoppingState();
 
+                bool framingStopping =
+                    framingHardwareState ==
+                        FramingHardwareState.Stopping;
+
                 bool everyActiveOperationAlreadyStopping =
                     (slewTrackingState == SlewTrackingState.Idle ||
                      gotoStopping) &&
                     (moveAxisState == MoveAxisState.Idle ||
-                     moveAxisStopping);
+                     moveAxisStopping) &&
+                    (framingHardwareState == FramingHardwareState.Idle ||
+                     framingStopping);
 
-                if ((gotoStopping || moveAxisStopping) &&
+                if ((gotoStopping ||
+                     moveAxisStopping ||
+                     framingStopping) &&
                     everyActiveOperationAlreadyStopping)
                 {
                     bool stoppingTimedOut =
@@ -1149,6 +1168,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 bool moveAxisActive =
                     moveAxisState != MoveAxisState.Idle;
 
+                bool framingActive =
+                    framingHardwareState ==
+                        FramingHardwareState.Active;
+
                 LogMessage(
                     "AbortSlew",
                     "Sending stop-all-motion command to MTS-3. " +
@@ -1158,7 +1181,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 protocol.StopAllMotion();
 
                 if (!gotoActive &&
-                    !moveAxisActive)
+                    !moveAxisActive &&
+                    !framingActive)
                 {
                     // A stop command is still sent for safety, but there is no
                     // driver-managed operation whose completion must be monitored.
@@ -1192,6 +1216,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 {
                     ChangeMoveAxisStateToStopping(
                         nowUtc);
+                }
+
+                if (framingActive)
+                {
+                    ResetFramingStopMonitoringState();
+
+                    framingHardwareState =
+                        FramingHardwareState.Stopping;
                 }
 
                         LogMessage(
@@ -2175,6 +2207,83 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         }
 
         /// <summary>
+        /// Requests a stop for the current Framing hardware motion.
+        ///
+        /// A successful stop command changes Active to Stopping.
+        /// Stopping does not mean that physical motion has been confirmed
+        /// to have ceased.
+        /// </summary>
+        internal static void StopFraming()
+        {
+            lock (connectionLock)
+            {
+                switch (framingHardwareState)
+                {
+                    case FramingHardwareState.Idle:
+                    case FramingHardwareState.Stopping:
+                        return;
+
+                    case FramingHardwareState.Active:
+                        break;
+
+                    default:
+                        throw new System.InvalidOperationException(
+                            $"Unknown Framing hardware state: {framingHardwareState}.");
+                }
+
+                CheckConnected(
+                    "StopFraming");
+
+                protocol.StopAllMotion();
+
+                ResetFramingStopMonitoringState();
+
+                framingHardwareState =
+                    FramingHardwareState.Stopping;
+
+                LogMessage(
+                    "StopFraming",
+                    "Stop-all-motion command sent successfully. " +
+                    "Framing hardware state changed from Active to Stopping.");
+            }
+        }
+
+        /// <summary>
+        /// Performs one synchronous Framing physical-stop progress check.
+        ///
+        /// Returns true only when this check confirms the physical-stop
+        /// transition from Stopping to Idle.
+        /// </summary>
+        internal static bool ProgressFramingStop()
+        {
+            lock (connectionLock)
+            {
+                if (framingHardwareState !=
+                    FramingHardwareState.Stopping)
+                {
+                    return false;
+                }
+
+                CheckConnected(
+                    "ProgressFramingStop");
+
+                double currentRightAscension =
+                    protocol.GetRightAscensionHours();
+
+                double currentDeclination =
+                    protocol.GetDeclinationDegrees();
+
+                DateTime nowUtc =
+                    DateTime.UtcNow;
+
+                return UpdateFramingStateFromCoordinates(
+                    currentRightAscension,
+                    currentDeclination,
+                    nowUtc);
+            }
+        }
+
+        /// <summary>
         /// Move the telescope to its park position, stop all motion (or restrict to a small safe range), and set <see cref="AtPark" /> to True.
         /// </summary>
         internal static void Park()
@@ -2865,6 +2974,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         "A GOTO operation is already in progress.");
                 }
 
+                if (framingHardwareState != FramingHardwareState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "GOTO cannot start while a Framing operation is in progress.");
+                }
+
                 double targetRightAscension =
                     protocol.GetTargetRightAscensionHours();
 
@@ -2973,6 +3088,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 {
                     throw new ASCOM.InvalidOperationException(
                         "A GOTO operation is already in progress.");
+                }
+
+                if (framingHardwareState != FramingHardwareState.Idle)
+                {
+                    throw new ASCOM.InvalidOperationException(
+                        "GOTO cannot start while a Framing operation is in progress.");
                 }
 
                 double targetRightAscension =
@@ -4309,6 +4430,143 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 previousMoveAxisDeclination,
                 slewRightAscensionResolutionArcseconds,
                 slewDeclinationResolutionArcseconds);
+        }
+
+        /// <summary>
+        /// Advances Framing stop monitoring from the latest telescope
+        /// coordinates.
+        ///
+        /// Returns true only when this call positively confirms the
+        /// Stopping-to-Idle physical-stop transition. Idle or any
+        /// incomplete stopping observation returns false.
+        ///
+        /// This method does not communicate with the telescope.
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool UpdateFramingStateFromCoordinates(
+            double currentRightAscension,
+            double currentDeclination,
+            DateTime nowUtc)
+        {
+            if (framingHardwareState !=
+                FramingHardwareState.Stopping)
+            {
+                return false;
+            }
+
+            if (!hasPreviousFramingCoordinates)
+            {
+                StoreFramingCoordinates(
+                    currentRightAscension,
+                    currentDeclination);
+
+                lastFramingMotionUtc =
+                    nowUtc;
+
+                return false;
+            }
+
+            bool positionChanged =
+                HasFramingPositionChanged(
+                    currentRightAscension,
+                    currentDeclination);
+
+            if (positionChanged)
+            {
+                StoreFramingCoordinates(
+                    currentRightAscension,
+                    currentDeclination);
+
+                lastFramingMotionUtc =
+                    nowUtc;
+
+                return false;
+            }
+
+            if (lastFramingMotionUtc ==
+                DateTime.MinValue)
+            {
+                lastFramingMotionUtc =
+                    nowUtc;
+
+                return false;
+            }
+
+            if (!global::MTS3.Core.Safety.SlewSettleTime.HasElapsed(
+                    lastFramingMotionUtc,
+                    nowUtc,
+                    slewSettleTime))
+            {
+                return false;
+            }
+
+            ResetFramingStopMonitoringState();
+
+            framingHardwareState =
+                FramingHardwareState.Idle;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Stores the latest Framing stop-monitoring coordinates.
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void StoreFramingCoordinates(
+            double currentRightAscension,
+            double currentDeclination)
+        {
+            previousFramingRightAscension =
+                currentRightAscension;
+
+            previousFramingDeclination =
+                currentDeclination;
+
+            hasPreviousFramingCoordinates =
+                true;
+        }
+
+        /// <summary>
+        /// Determines whether Framing stop-monitoring coordinates changed
+        /// by at least the configured coordinate-response resolution.
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool HasFramingPositionChanged(
+            double currentRightAscension,
+            double currentDeclination)
+        {
+            if (!hasPreviousFramingCoordinates)
+            {
+                return false;
+            }
+
+            return SlewPositionChange.HasChanged(
+                currentRightAscension,
+                currentDeclination,
+                previousFramingRightAscension,
+                previousFramingDeclination,
+                slewRightAscensionResolutionArcseconds,
+                slewDeclinationResolutionArcseconds);
+        }
+
+        /// <summary>
+        /// Clears only the Framing physical-stop monitoring data.
+        /// It does not change FramingHardwareState.
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void ResetFramingStopMonitoringState()
+        {
+            hasPreviousFramingCoordinates =
+                false;
+
+            previousFramingRightAscension =
+                0.0;
+
+            previousFramingDeclination =
+                0.0;
+
+            lastFramingMotionUtc =
+                DateTime.MinValue;
         }
 
         #region Private properties and methods

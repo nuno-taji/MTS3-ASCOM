@@ -42,6 +42,10 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         internal const string MoveAxisStoppingStartedUtc = "moveAxisStoppingStartedUtc";
 
         internal const string FramingHardwareState = "framingHardwareState";
+        internal const string HasPreviousFramingCoordinates = "hasPreviousFramingCoordinates";
+        internal const string PreviousFramingRightAscension = "previousFramingRightAscension";
+        internal const string PreviousFramingDeclination = "previousFramingDeclination";
+        internal const string LastFramingMotionUtc = "lastFramingMotionUtc";
     }
 
     internal static class StatusSnapshotMembers
