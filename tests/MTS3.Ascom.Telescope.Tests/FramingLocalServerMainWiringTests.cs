@@ -214,6 +214,132 @@ namespace MTS3.Ascom.Telescope.Tests
                 revokeClassFactories);
         }
 
+        [Fact]
+        public void Main_CreatesWatchdogBeforeThreeArgumentActivation()
+        {
+            DriverReflection.Load();
+
+            MethodInfo main =
+                RequireMain();
+
+            IReadOnlyList<ResolvedInstruction> instructions =
+                ReadResolvedInstructions(
+                    main);
+
+            int createWatchdog =
+                RequireInstruction(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "CreateFramingHeartbeatWatchdogTimer");
+
+            int activate =
+                RequireInstructionWithParameterCount(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "TryActivateFramingControlBridge",
+                    3);
+
+            int applicationRun =
+                RequireInstruction(
+                    instructions,
+                    0x28,
+                    "System.Windows.Forms.Application",
+                    "Run");
+
+            Assert.True(
+                createWatchdog <
+                activate);
+
+            Assert.True(
+                activate <
+                applicationRun);
+        }
+
+        [Fact]
+        public void Main_ShutdownUsesThreeArgumentFramingDispose()
+        {
+            DriverReflection.Load();
+
+            MethodInfo main =
+                RequireMain();
+
+            IReadOnlyList<ResolvedInstruction> instructions =
+                ReadResolvedInstructions(
+                    main);
+
+            int applicationRun =
+                RequireInstruction(
+                    instructions,
+                    0x28,
+                    "System.Windows.Forms.Application",
+                    "Run");
+
+            int disposeFraming =
+                RequireInstructionWithParameterCount(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "DisposeFramingControlResources",
+                    3);
+
+            int supportDispose =
+                RequireAnyInstruction(
+                    instructions,
+                    new[]
+                    {
+                        0x28,
+                        0x6F
+                    },
+                    SupportBridgeTypeName,
+                    "Dispose");
+
+            Assert.True(
+                applicationRun <
+                disposeFraming);
+
+            Assert.True(
+                disposeFraming <
+                supportDispose);
+        }
+
+        private static int RequireInstructionWithParameterCount(
+            IReadOnlyList<ResolvedInstruction> instructions,
+            int opcode,
+            string declaringTypeName,
+            string methodName,
+            int parameterCount)
+        {
+            ResolvedInstruction[] matches =
+                instructions
+                    .Where(
+                        instruction =>
+                            instruction.OpCode == opcode &&
+                            string.Equals(
+                                instruction.Method.DeclaringType?.FullName,
+                                declaringTypeName,
+                                StringComparison.Ordinal) &&
+                            string.Equals(
+                                instruction.Method.Name,
+                                methodName,
+                                StringComparison.Ordinal) &&
+                            instruction.Method.GetParameters().Length ==
+                                parameterCount)
+                    .ToArray();
+
+            if (matches.Length != 1)
+            {
+                throw new XunitException(
+                    $"Expected exactly one IL reference to " +
+                    $"'{declaringTypeName}.{methodName}' with " +
+                    $"{parameterCount} parameters, but found " +
+                    $"{matches.Length}.");
+            }
+
+            return matches[0].Offset;
+        }
+
         private static MethodInfo RequireMain()
         {
             Type serverType =

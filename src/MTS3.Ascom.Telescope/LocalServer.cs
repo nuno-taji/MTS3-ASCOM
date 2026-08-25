@@ -140,6 +140,53 @@ namespace ASCOM.LocalServer
                     state => startProgressTimer(),
                     null);
         }
+        private const int FramingHeartbeatTimeoutMilliseconds =
+            2000;
+
+        private const int FramingWatchdogIntervalMilliseconds =
+            250;
+
+        /// <summary>
+        /// Creates the disabled Framing Heartbeat watchdog Timer.
+        /// The Local Server lifecycle owner decides when to start it.
+        /// </summary>
+        internal static System.Windows.Forms.Timer
+            CreateFramingHeartbeatWatchdogTimer(
+                global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge)
+        {
+            if (framingBridge == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(framingBridge));
+            }
+
+            System.Windows.Forms.Timer timer =
+                new System.Windows.Forms.Timer
+                {
+                    Interval =
+                        FramingWatchdogIntervalMilliseconds
+                };
+
+            timer.Tick +=
+                (sender, eventArgs) =>
+                {
+                    try
+                    {
+                        framingBridge.TryHandleHeartbeatTimeout(
+                            TimeSpan.FromMilliseconds(
+                                FramingHeartbeatTimeoutMilliseconds));
+                    }
+                    catch
+                    {
+                        // Heartbeat timeout safety is fail-closed.
+                        // Bridge state remains authoritative; a watchdog
+                        // Tick failure must not terminate the message loop.
+                    }
+                };
+
+            return timer;
+        }
+
         /// <summary>
         /// Creates the disabled Framing physical-stop progress Timer.
         /// The Local Server lifecycle owner decides when to start it.
@@ -230,6 +277,51 @@ namespace ASCOM.LocalServer
         }
 
         /// <summary>
+        /// Activates Framing control with the independent Heartbeat
+        /// watchdog enabled while the physical-stop progress Timer
+        /// remains disabled until STOP requests progression.
+        /// </summary>
+        internal static bool TryActivateFramingControlBridge(
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
+            System.Windows.Forms.Timer framingProgressTimer,
+            System.Windows.Forms.Timer framingWatchdogTimer)
+        {
+            if (framingBridge == null ||
+                framingProgressTimer == null ||
+                framingWatchdogTimer == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                framingWatchdogTimer.Start();
+
+                if (!TryStartFramingControlBridge(
+                        framingBridge))
+                {
+                    DisposeFramingControlResources(
+                        framingBridge,
+                        framingProgressTimer,
+                        framingWatchdogTimer);
+
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception)
+            {
+                DisposeFramingControlResources(
+                    framingBridge,
+                    framingProgressTimer,
+                    framingWatchdogTimer);
+
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Releases process-owned Framing resources without allowing
         /// optional Framing cleanup failure to block later shutdown.
         /// </summary>
@@ -251,6 +343,72 @@ namespace ASCOM.LocalServer
                 try
                 {
                     framingProgressTimer.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Continue to the Framing bridge cleanup.
+                }
+            }
+
+            if (framingBridge != null)
+            {
+                try
+                {
+                    framingBridge.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Framing cleanup must not block Local Server shutdown.
+                }
+            }
+        }
+
+        internal static void DisposeFramingControlResources(
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
+            System.Windows.Forms.Timer framingProgressTimer,
+            System.Windows.Forms.Timer framingWatchdogTimer)
+        {
+            if (framingProgressTimer != null)
+            {
+                try
+                {
+                    framingProgressTimer.Stop();
+                }
+                catch (Exception)
+                {
+                    // Continue with remaining optional cleanup.
+                }
+            }
+
+            if (framingWatchdogTimer != null)
+            {
+                try
+                {
+                    framingWatchdogTimer.Stop();
+                }
+                catch (Exception)
+                {
+                    // Continue with remaining optional cleanup.
+                }
+            }
+
+            if (framingProgressTimer != null)
+            {
+                try
+                {
+                    framingProgressTimer.Dispose();
+                }
+                catch (Exception)
+                {
+                    // Continue with remaining optional cleanup.
+                }
+            }
+
+            if (framingWatchdogTimer != null)
+            {
+                try
+                {
+                    framingWatchdogTimer.Dispose();
                 }
                 catch (Exception)
                 {
@@ -359,6 +517,9 @@ namespace ASCOM.LocalServer
             System.Windows.Forms.Timer framingProgressTimer =
                 null;
 
+            System.Windows.Forms.Timer framingWatchdogTimer =
+                null;
+
             try
             {
                 Action requestStopProgress =
@@ -382,14 +543,22 @@ namespace ASCOM.LocalServer
                         global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
                             .ProgressFramingStop);
 
+                framingWatchdogTimer =
+                    CreateFramingHeartbeatWatchdogTimer(
+                        framingBridge);
+
                 if (!TryActivateFramingControlBridge(
                         framingBridge,
-                        framingProgressTimer))
+                        framingProgressTimer,
+                        framingWatchdogTimer))
                 {
                     framingBridge =
                         null;
 
                     framingProgressTimer =
+                        null;
+
+                    framingWatchdogTimer =
                         null;
 
                     TL.LogMessage(
@@ -417,7 +586,8 @@ namespace ASCOM.LocalServer
             {
                 DisposeFramingControlResources(
                     framingBridge,
-                    framingProgressTimer);
+                    framingProgressTimer,
+                    framingWatchdogTimer);
 
                 supportBridge.Dispose();
 
