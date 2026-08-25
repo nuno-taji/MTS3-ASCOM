@@ -1016,6 +1016,85 @@ namespace MTS3.Ascom.Center.Tests
                 System.Text.Encoding.UTF8.GetBytes(
                     malformedJson);
         }
+        [Fact]
+        public async Task
+            CancellationDuringPendingStart_TerminatesWithoutActiveSession()
+        {
+            string pipeName = CreatePipeName();
+
+            using (NamedPipeServerStream server =
+                CreateServer(pipeName))
+            using (var cancellation =
+                new CancellationTokenSource())
+            using (var client =
+                new CenterFramingClient(pipeName))
+            {
+                Task serverConnected =
+                    server.WaitForConnectionAsync();
+
+                Task<bool> startTask =
+                    client.TryStartSessionAsync(
+                        cancellation.Token);
+
+                await AwaitWithDeadlockGuard(
+                    serverConnected);
+
+                byte[] startPayload =
+                    await AwaitWithDeadlockGuard(
+                        FramingWireCodec.ReadPayloadFrameAsync(
+                            server,
+                            CancellationToken.None));
+
+                FramingStartWireMessage start =
+                    FramingWireCodec.DeserializeStart(
+                        startPayload);
+
+                Assert.False(
+                    string.IsNullOrWhiteSpace(
+                        start.FramingSessionId));
+
+                cancellation.Cancel();
+
+                bool startSucceeded =
+                    false;
+
+                try
+                {
+                    startSucceeded =
+                        await AwaitWithDeadlockGuard(
+                            startTask);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected cancellation outcome.
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Closing the pending pipe is a safe cancellation outcome.
+                }
+                catch (System.IO.IOException)
+                {
+                    // Pipe teardown may surface as an I/O failure.
+                }
+
+                Assert.False(
+                    startSucceeded);
+
+                bool heartbeat =
+                    await client.TrySendHeartbeatAsync(
+                        CancellationToken.None);
+
+                bool stop =
+                    await client.TryStopSessionAsync(
+                        CancellationToken.None);
+
+                Assert.False(
+                    heartbeat);
+
+                Assert.False(
+                    stop);
+            }
+        }
         private static async Task
             ServeStopWithDelayedResultAsync(
                 NamedPipeServerStream server,

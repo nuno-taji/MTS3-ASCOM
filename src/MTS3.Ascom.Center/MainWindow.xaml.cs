@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using System.Windows.Input;
+using MTS3.Core.FramingProtocol;
 using MTS3.Core.RapUpProtocol;
 using MTS3.Core.StatusProtocol;
 
@@ -16,6 +18,11 @@ namespace MTS3.Ascom.Center
 
         private readonly CenterStatusReceiver receiver;
         private readonly CenterRapUpClient rapUpClient;
+        private readonly CenterFramingClient framingClient;
+        private CancellationTokenSource framingStartCancellation;
+        private bool framingPressHeld;
+        private bool framingSessionActive;
+        private bool framingStopPending;
         private volatile bool closing;
 
         public MainWindow()
@@ -35,8 +42,12 @@ namespace MTS3.Ascom.Center
             string rapUpPipeName =
                 RapUpWireProtocol.CreateRapUpPipeName(sessionId);
 
+            string framingPipeName =
+                FramingWireProtocol.CreateFramingPipeName(sessionId);
+
             receiver = new CenterStatusReceiver(statusPipeName);
             rapUpClient = new CenterRapUpClient(rapUpPipeName);
+            framingClient = new CenterFramingClient(framingPipeName);
 
             receiver.ConnectionChanged += OnConnectionChanged;
             receiver.StatusReceived += OnStatusReceived;
@@ -46,6 +57,25 @@ namespace MTS3.Ascom.Center
         protected override void OnClosing(CancelEventArgs e)
         {
             closing = true;
+            framingPressHeld = false;
+
+            CancellationTokenSource pendingStart =
+                framingStartCancellation;
+
+            if (pendingStart != null)
+            {
+                try
+                {
+                    pendingStart.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The START continuation already finished cleanup.
+                }
+            }
+
+            framingClient.Dispose();
+
             receiver.ConnectionChanged -= OnConnectionChanged;
             receiver.StatusReceived -= OnStatusReceived;
             receiver.Dispose();
@@ -96,6 +126,171 @@ namespace MTS3.Ascom.Center
             }));
         }
 
+        private async void OnFramingPreviewMouseLeftButtonDown(
+            object sender,
+            MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+
+            if (closing ||
+                framingPressHeld ||
+                framingSessionActive ||
+                framingStopPending ||
+                framingStartCancellation != null)
+            {
+                return;
+            }
+
+            if (!FramingPositiveButton.CaptureMouse())
+            {
+                return;
+            }
+
+            framingPressHeld = true;
+
+            var cancellation =
+                new CancellationTokenSource();
+
+            framingStartCancellation =
+                cancellation;
+
+            try
+            {
+                bool started =
+                    await framingClient.TryStartSessionAsync(
+                        cancellation.Token);
+
+                if (!started)
+                {
+                    framingPressHeld = false;
+                    ReleaseFramingMouseCapture();
+                    return;
+                }
+
+                framingSessionActive = true;
+
+                if (!framingPressHeld ||
+                    closing)
+                {
+                    await StopFramingSessionAsync();
+                }
+            }
+            catch
+            {
+                // The sender owns uncertain pipe cleanup.
+                // Failed or cancelled START is never retried here.
+            }
+            finally
+            {
+                if (ReferenceEquals(
+                        framingStartCancellation,
+                        cancellation))
+                {
+                    framingStartCancellation =
+                        null;
+                }
+
+                cancellation.Dispose();
+
+                if (!framingSessionActive)
+                {
+                    framingPressHeld = false;
+                    ReleaseFramingMouseCapture();
+                }
+            }
+        }
+
+        private async void OnFramingPreviewMouseLeftButtonUp(
+            object sender,
+            MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+
+            await EndFramingPressAsync();
+        }
+
+        private async void OnFramingLostMouseCapture(
+            object sender,
+            MouseEventArgs e)
+        {
+            if (!framingPressHeld)
+            {
+                return;
+            }
+
+            await EndFramingPressAsync();
+        }
+
+        private async System.Threading.Tasks.Task
+            EndFramingPressAsync()
+        {
+            if (!framingPressHeld &&
+                framingStartCancellation == null &&
+                !framingSessionActive)
+            {
+                return;
+            }
+
+            framingPressHeld = false;
+
+            CancellationTokenSource pendingStart =
+                framingStartCancellation;
+
+            if (pendingStart != null)
+            {
+                try
+                {
+                    pendingStart.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The START continuation already finished cleanup.
+                }
+            }
+
+            ReleaseFramingMouseCapture();
+
+            if (framingSessionActive)
+            {
+                await StopFramingSessionAsync();
+            }
+        }
+
+        private async System.Threading.Tasks.Task
+            StopFramingSessionAsync()
+        {
+            if (!framingSessionActive ||
+                framingStopPending)
+            {
+                return;
+            }
+
+            framingStopPending = true;
+
+            try
+            {
+                await framingClient.TryStopSessionAsync(
+                    CancellationToken.None);
+            }
+            catch
+            {
+                // The sender closes an uncertain session.
+                // No automatic retry is permitted.
+            }
+            finally
+            {
+                framingSessionActive = false;
+                framingStopPending = false;
+            }
+        }
+
+        private void ReleaseFramingMouseCapture()
+        {
+            if (FramingPositiveButton.IsMouseCaptured)
+            {
+                FramingPositiveButton.ReleaseMouseCapture();
+            }
+        }
         private async void OnRapUpRefreshClick(
             object sender,
             RoutedEventArgs e)

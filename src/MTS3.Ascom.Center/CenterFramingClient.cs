@@ -77,8 +77,16 @@ namespace MTS3.Ascom.Center
                     newClient;
             }
 
+            CancellationTokenRegistration cancellationRegistration =
+                default(CancellationTokenRegistration);
+
             try
             {
+                cancellationRegistration =
+                    cancellationToken.Register(
+                        () => CancelPendingStart(
+                            newClient));
+
                 await newClient
                     .ConnectAsync(
                         cancellationToken)
@@ -165,6 +173,10 @@ namespace MTS3.Ascom.Center
                 }
 
                 throw;
+            }
+            finally
+            {
+                cancellationRegistration.Dispose();
             }
         }
 
@@ -461,6 +473,29 @@ namespace MTS3.Ascom.Center
             }
         }
 
+        private void CancelPendingStart(
+            NamedPipeClientStream pendingClient)
+        {
+            NamedPipeClientStream clientToDispose =
+                null;
+
+            lock (syncRoot)
+            {
+                if (ReferenceEquals(
+                        pendingStartClient,
+                        pendingClient))
+                {
+                    pendingStartClient =
+                        null;
+
+                    clientToDispose =
+                        pendingClient;
+                }
+            }
+
+            SafeDispose(
+                clientToDispose);
+        }
         private void ClearPendingStartClient(
             NamedPipeClientStream pendingClient)
         {

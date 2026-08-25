@@ -20,6 +20,7 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
     <TextBlock Grid.Row="0"
@@ -91,7 +92,23 @@
                Grid.Column="1"
                Text="-" />
 
-    <StackPanel Grid.Row="7"
+    <TextBlock Grid.Row="7"
+               Grid.Column="0"
+               Margin="0,16,24,0"
+               VerticalAlignment="Center"
+               Text="Framing" />
+    <Button x:Name="FramingPositiveButton"
+            Grid.Row="7"
+            Grid.Column="1"
+            Margin="0,16,0,0"
+            HorizontalAlignment="Left"
+            Padding="12,4"
+            Content="Press &amp; Hold: Primary + (FAST)"
+            Focusable="False"
+            PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
+            PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
+            LostMouseCapture="OnFramingLostMouseCapture" />
+    <StackPanel Grid.Row="8"
                 Grid.ColumnSpan="2"
                 Margin="0,20,0,0">
       <StackPanel Orientation="Horizontal">
