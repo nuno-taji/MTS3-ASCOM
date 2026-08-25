@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MTS3.Core.FramingProtocol;
 using MTS3.Core.RapUpProtocol;
 using MTS3.Core.StatusProtocol;
@@ -16,13 +17,18 @@ namespace MTS3.Ascom.Center
     {
         private const int RapUpRequestTimeoutMilliseconds = 5000;
 
+        private const int FramingHeartbeatIntervalMilliseconds =
+            500;
+
         private readonly CenterStatusReceiver receiver;
         private readonly CenterRapUpClient rapUpClient;
         private readonly CenterFramingClient framingClient;
+        private readonly DispatcherTimer framingHeartbeatTimer;
         private CancellationTokenSource framingStartCancellation;
         private bool framingPressHeld;
         private bool framingSessionActive;
         private bool framingStopPending;
+        private bool framingHeartbeatPending;
         private volatile bool closing;
 
         public MainWindow()
@@ -49,6 +55,17 @@ namespace MTS3.Ascom.Center
             rapUpClient = new CenterRapUpClient(rapUpPipeName);
             framingClient = new CenterFramingClient(framingPipeName);
 
+            framingHeartbeatTimer =
+                new DispatcherTimer
+                {
+                    Interval =
+                        TimeSpan.FromMilliseconds(
+                            FramingHeartbeatIntervalMilliseconds)
+                };
+
+            framingHeartbeatTimer.Tick +=
+                OnFramingHeartbeatTick;
+
             receiver.ConnectionChanged += OnConnectionChanged;
             receiver.StatusReceived += OnStatusReceived;
             receiver.Start();
@@ -58,6 +75,11 @@ namespace MTS3.Ascom.Center
         {
             closing = true;
             framingPressHeld = false;
+
+            StopFramingHeartbeat();
+
+            framingHeartbeatTimer.Tick -=
+                OnFramingHeartbeatTick;
 
             CancellationTokenSource pendingStart =
                 framingStartCancellation;
@@ -174,6 +196,10 @@ namespace MTS3.Ascom.Center
                 {
                     await StopFramingSessionAsync();
                 }
+                else
+                {
+                    StartFramingHeartbeat();
+                }
             }
             catch
             {
@@ -233,6 +259,8 @@ namespace MTS3.Ascom.Center
 
             framingPressHeld = false;
 
+            StopFramingHeartbeat();
+
             CancellationTokenSource pendingStart =
                 framingStartCancellation;
 
@@ -265,6 +293,8 @@ namespace MTS3.Ascom.Center
                 return;
             }
 
+            StopFramingHeartbeat();
+
             framingStopPending = true;
 
             try
@@ -282,6 +312,76 @@ namespace MTS3.Ascom.Center
                 framingSessionActive = false;
                 framingStopPending = false;
             }
+        }
+
+        private void StartFramingHeartbeat()
+        {
+            if (closing ||
+                !framingPressHeld ||
+                !framingSessionActive ||
+                framingStopPending)
+            {
+                return;
+            }
+
+            if (!framingHeartbeatTimer.IsEnabled)
+            {
+                framingHeartbeatTimer.Start();
+            }
+        }
+
+        private void StopFramingHeartbeat()
+        {
+            if (framingHeartbeatTimer.IsEnabled)
+            {
+                framingHeartbeatTimer.Stop();
+            }
+        }
+
+        private async void OnFramingHeartbeatTick(
+            object sender,
+            EventArgs e)
+        {
+            if (framingHeartbeatPending ||
+                closing ||
+                !framingPressHeld ||
+                !framingSessionActive ||
+                framingStopPending)
+            {
+                return;
+            }
+
+            framingHeartbeatPending = true;
+
+            try
+            {
+                bool sent =
+                    await framingClient.TrySendHeartbeatAsync(
+                        CancellationToken.None);
+
+                if (!sent)
+                {
+                    EndFramingPressAfterHeartbeatFailure();
+                }
+            }
+            catch
+            {
+                // Heartbeat failure ends this Press.
+                // No retry or reconnect is permitted.
+                EndFramingPressAfterHeartbeatFailure();
+            }
+            finally
+            {
+                framingHeartbeatPending = false;
+            }
+        }
+
+        private void EndFramingPressAfterHeartbeatFailure()
+        {
+            framingPressHeld = false;
+            StopFramingHeartbeat();
+            framingSessionActive = false;
+            ReleaseFramingMouseCapture();
         }
 
         private void ReleaseFramingMouseCapture()
