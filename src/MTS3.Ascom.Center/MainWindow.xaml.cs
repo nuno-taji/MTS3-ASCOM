@@ -71,6 +71,52 @@ namespace MTS3.Ascom.Center
             receiver.Start();
         }
 
+        internal static bool ShouldEndFramingPressForWindowSafety(
+            bool deactivated,
+            bool minimized)
+        {
+            return
+                deactivated ||
+                minimized;
+        }
+
+        protected override async void OnDeactivated(EventArgs e)
+        {
+            base.OnDeactivated(e);
+
+            if (closing)
+            {
+                return;
+            }
+
+            if (ShouldEndFramingPressForWindowSafety(
+                    true,
+                    false))
+            {
+                await EndFramingPressAsync();
+            }
+        }
+
+        protected override async void OnStateChanged(EventArgs e)
+        {
+            base.OnStateChanged(e);
+
+            if (closing)
+            {
+                return;
+            }
+
+            if (!ShouldEndFramingPressForWindowSafety(
+                    false,
+                    WindowState ==
+                        System.Windows.WindowState.Minimized))
+            {
+                return;
+            }
+
+            await EndFramingPressAsync();
+        }
+
         protected override void OnClosing(CancelEventArgs e)
         {
             closing = true;
