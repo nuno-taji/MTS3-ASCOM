@@ -634,9 +634,6 @@ namespace MTS3.Ascom.Center
             AscomClientsValueTextBlock.Text = "-";
             ComValueTextBlock.Text = "-";
             HardwareValueTextBlock.Text = "-";
-            GotoValueTextBlock.Text = "-";
-            MoveAxisValueTextBlock.Text = "-";
-            MotionValueTextBlock.Text = "-";
         }
 
         private void ApplyStatus(StatusWireMessage message)
@@ -653,10 +650,6 @@ namespace MTS3.Ascom.Center
                 message.CachedHardwareConnected
                     ? "Connected"
                     : "Disconnected";
-            GotoValueTextBlock.Text = message.GotoState;
-            MoveAxisValueTextBlock.Text = message.MoveAxisState;
-            MotionValueTextBlock.Text =
-                message.IsCachedMotionActive ? "Active" : "Idle";
         }
     }
 }

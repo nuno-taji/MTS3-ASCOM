@@ -18,9 +18,6 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
     <TextBlock Grid.Row="0"
@@ -63,42 +60,14 @@
                Margin="0,0,0,12"
                Text="-" />
 
+
     <TextBlock Grid.Row="4"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="GOTO" />
-    <TextBlock x:Name="GotoValueTextBlock"
-               Grid.Row="4"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="-" />
-
-    <TextBlock Grid.Row="5"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="MoveAxis" />
-    <TextBlock x:Name="MoveAxisValueTextBlock"
-               Grid.Row="5"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="-" />
-
-    <TextBlock Grid.Row="6"
-               Grid.Column="0"
-               Margin="0,0,24,0"
-               Text="Motion" />
-    <TextBlock x:Name="MotionValueTextBlock"
-               Grid.Row="6"
-               Grid.Column="1"
-               Text="-" />
-
-    <TextBlock Grid.Row="7"
                Grid.Column="0"
                Margin="0,16,24,0"
                VerticalAlignment="Center"
                Text="Framing" />
     <Button x:Name="FramingPositiveButton"
-            Grid.Row="7"
+            Grid.Row="4"
             Grid.Column="1"
             Margin="0,16,0,0"
             HorizontalAlignment="Left"
@@ -108,7 +77,7 @@
             PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
             PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
             LostMouseCapture="OnFramingLostMouseCapture" />
-    <StackPanel Grid.Row="8"
+    <StackPanel Grid.Row="5"
                 Grid.ColumnSpan="2"
                 Margin="0,20,0,0">
       <StackPanel Orientation="Horizontal">
