@@ -268,7 +268,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     comPort,
                     connectedState,
                     MapSupportGotoState(slewTrackingState),
-                    MapSupportMoveAxisState(moveAxisState));
+                    MapSupportMoveAxisState(moveAxisState),
+                    MapSupportFramingState(framingHardwareState));
             }
         }
 
@@ -313,6 +314,22 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     return SupportMoveAxisState.SecondaryStopping;
                 default:
                     return SupportMoveAxisState.Unknown;
+            }
+        }
+
+        private static SupportFramingState MapSupportFramingState(
+            FramingHardwareState state)
+        {
+            switch (state)
+            {
+                case FramingHardwareState.Idle:
+                    return SupportFramingState.Idle;
+                case FramingHardwareState.Active:
+                    return SupportFramingState.Active;
+                case FramingHardwareState.Stopping:
+                    return SupportFramingState.Stopping;
+                default:
+                    return SupportFramingState.Unknown;
             }
         }
 
@@ -2286,42 +2303,58 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 throw new ArgumentNullException(nameof(message));
             }
 
-            lock (connectionLock)
+            bool raiseSupportStatusChanged =
+                false;
+
+            try
             {
-                if (!connectedState ||
-                    protocol == null)
+                lock (connectionLock)
                 {
-                    return false;
-                }
+                    if (!connectedState ||
+                        protocol == null)
+                    {
+                        return false;
+                    }
 
-                if (slewTrackingState != SlewTrackingState.Idle ||
-                    moveAxisState != MoveAxisState.Idle ||
-                    framingHardwareState != FramingHardwareState.Idle)
+                    if (slewTrackingState != SlewTrackingState.Idle ||
+                        moveAxisState != MoveAxisState.Idle ||
+                        framingHardwareState != FramingHardwareState.Idle)
+                    {
+                        return false;
+                    }
+
+                    // FC-4B0 intentionally enables only the already-defined
+                    // FAST / primary-positive path. FINE remains unselected
+                    // until its real hardware speed is verified.
+                    if (message.Speed != FramingWireProtocol.SpeedFast ||
+                        message.Axis != FramingWireProtocol.AxisPrimary ||
+                        message.Direction != FramingWireProtocol.DirectionPositive)
+                    {
+                        return false;
+                    }
+
+                    protocol.SelectFindSpeed();
+
+                    // Enter Active before the directional command. If that
+                    // command fails, physical motion is uncertain, so the
+                    // hardware state must not silently return to Idle.
+                    framingHardwareState =
+                        FramingHardwareState.Active;
+
+                    raiseSupportStatusChanged =
+                        true;
+
+                    protocol.MoveEast();
+
+                    return true;
+                }
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
                 {
-                    return false;
+                    HardwareSupportStatusEvents.Raise();
                 }
-
-                // FC-4B0 intentionally enables only the already-defined
-                // FAST / primary-positive path. FINE remains unselected
-                // until its real hardware speed is verified.
-                if (message.Speed != FramingWireProtocol.SpeedFast ||
-                    message.Axis != FramingWireProtocol.AxisPrimary ||
-                    message.Direction != FramingWireProtocol.DirectionPositive)
-                {
-                    return false;
-                }
-
-                protocol.SelectFindSpeed();
-
-                // Enter Active before the directional command. If that
-                // command fails, physical motion is uncertain, so the
-                // hardware state must not silently return to Idle.
-                framingHardwareState =
-                    FramingHardwareState.Active;
-
-                protocol.MoveEast();
-
-                return true;
             }
         }
 
@@ -2334,42 +2367,58 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static void StopFraming()
         {
-            lock (connectionLock)
+            bool raiseSupportStatusChanged =
+                false;
+
+            try
             {
-                if (HasRetainedFramingFinalDisconnectAuthority())
+                lock (connectionLock)
                 {
-                    throw new System.InvalidOperationException(
-                        "Framing final-disconnect safety STOP remains unresolved.");
-                }
-
-                switch (framingHardwareState)
-                {
-                    case FramingHardwareState.Idle:
-                    case FramingHardwareState.Stopping:
-                        return;
-
-                    case FramingHardwareState.Active:
-                        break;
-
-                    default:
+                    if (HasRetainedFramingFinalDisconnectAuthority())
+                    {
                         throw new System.InvalidOperationException(
-                            $"Unknown Framing hardware state: {framingHardwareState}.");
+                            "Framing final-disconnect safety STOP remains unresolved.");
+                    }
+
+                    switch (framingHardwareState)
+                    {
+                        case FramingHardwareState.Idle:
+                        case FramingHardwareState.Stopping:
+                            return;
+
+                        case FramingHardwareState.Active:
+                            break;
+
+                        default:
+                            throw new System.InvalidOperationException(
+                                $"Unknown Framing hardware state: {framingHardwareState}.");
+                    }
+
+                    CheckConnected(
+                        "StopFraming");
+
+                    protocol.StopAllMotion();
+
+                    ResetFramingStopMonitoringState();
+
+                    framingHardwareState =
+                        FramingHardwareState.Stopping;
+
+                    raiseSupportStatusChanged =
+                        true;
+
+                    LogMessage(
+                        "StopFraming",
+                        "Stop-all-motion command sent successfully. " +
+                        "Framing hardware state changed from Active to Stopping.");
                 }
-
-                CheckConnected(
-                    "StopFraming");
-
-                protocol.StopAllMotion();
-
-                ResetFramingStopMonitoringState();
-
-                framingHardwareState =
-                    FramingHardwareState.Stopping;
-
-                LogMessage(
-                    "StopFraming",
-                    "Stop-all-motion command sent successfully. " +
-                    "Framing hardware state changed from Active to Stopping.");
+            }
+            finally
+            {
+                if (raiseSupportStatusChanged)
+                {
+                    HardwareSupportStatusEvents.Raise();
+                }
             }
         }
 
@@ -2381,6 +2430,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// </summary>
         internal static bool ProgressFramingStop()
         {
+            bool confirmed;
+
             lock (connectionLock)
             {
                 if (framingHardwareState !=
@@ -2401,11 +2452,19 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 DateTime nowUtc =
                     DateTime.UtcNow;
 
-                return UpdateFramingStateFromCoordinates(
-                    currentRightAscension,
-                    currentDeclination,
-                    nowUtc);
+                confirmed =
+                    UpdateFramingStateFromCoordinates(
+                        currentRightAscension,
+                        currentDeclination,
+                        nowUtc);
             }
+
+            if (confirmed)
+            {
+                HardwareSupportStatusEvents.Raise();
+            }
+
+            return confirmed;
         }
 
         /// <summary>

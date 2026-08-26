@@ -11,7 +11,8 @@ namespace ASCOM.LocalServer.Support
             string configuredComPort,
             bool cachedHardwareConnected,
             SupportGotoState gotoState,
-            SupportMoveAxisState moveAxisState)
+            SupportMoveAxisState moveAxisState,
+            SupportFramingState framingState)
         {
             CapturedUtc = capturedUtc;
             ConnectedAscomClientCount = connectedAscomClientCount;
@@ -19,6 +20,7 @@ namespace ASCOM.LocalServer.Support
             CachedHardwareConnected = cachedHardwareConnected;
             GotoState = gotoState;
             MoveAxisState = moveAxisState;
+            FramingState = framingState;
         }
 
         internal DateTime CapturedUtc { get; }
@@ -32,6 +34,8 @@ namespace ASCOM.LocalServer.Support
         internal SupportGotoState GotoState { get; }
 
         internal SupportMoveAxisState MoveAxisState { get; }
+
+        internal SupportFramingState FramingState { get; }
     }
 
     internal sealed class SupportStateProvider
@@ -47,7 +51,8 @@ namespace ASCOM.LocalServer.Support
                 state.ConfiguredComPort,
                 state.CachedHardwareConnected,
                 state.GotoState,
-                state.MoveAxisState);
+                state.MoveAxisState,
+                state.FramingState);
         }
     }
 }

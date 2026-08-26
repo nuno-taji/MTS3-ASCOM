@@ -14,7 +14,8 @@ public sealed class StatusWireMessage
         bool cachedHardwareConnected,
         string gotoState,
         string moveAxisState,
-        bool isCachedMotionActive)
+        bool isCachedMotionActive,
+        string? publicMotion = null)
     {
         Version = version;
         Kind = kind;
@@ -25,6 +26,7 @@ public sealed class StatusWireMessage
         GotoState = gotoState;
         MoveAxisState = moveAxisState;
         IsCachedMotionActive = isCachedMotionActive;
+        PublicMotion = publicMotion;
     }
 
     [DataMember(Name = "version", Order = 1, IsRequired = true, EmitDefaultValue = true)]
@@ -53,4 +55,7 @@ public sealed class StatusWireMessage
 
     [DataMember(Name = "isCachedMotionActive", Order = 9, IsRequired = true, EmitDefaultValue = true)]
     public bool IsCachedMotionActive { get; private set; }
+
+    [DataMember(Name = "publicMotion", Order = 10, IsRequired = false, EmitDefaultValue = false)]
+    public string? PublicMotion { get; private set; }
 }

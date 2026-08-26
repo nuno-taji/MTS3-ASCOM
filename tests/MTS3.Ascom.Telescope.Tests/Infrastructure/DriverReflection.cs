@@ -394,7 +394,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         {
             ConstructorInfo constructor = StatusSnapshotType
                 .GetConstructors(InstanceMemberFlags)
-                .Single();
+                .Single(candidate =>
+                    candidate.GetParameters().Length == 6);
 
             ParameterInfo[] parameters = constructor.GetParameters();
 
@@ -413,7 +414,8 @@ namespace MTS3.Ascom.Telescope.Tests.Infrastructure
         {
             ConstructorInfo constructor = StatusSnapshotType
                 .GetConstructors(InstanceMemberFlags)
-                .Single();
+                .Single(candidate =>
+                    candidate.GetParameters().Length == 6);
 
             ParameterInfo[] parameters = constructor.GetParameters();
 

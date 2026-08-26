@@ -284,7 +284,7 @@ namespace MTS3.Ascom.Telescope.Tests
                 BindingFlags.Public |
                 BindingFlags.NonPublic);
 
-            Assert.Equal(7, properties.Length);
+            Assert.Equal(9, properties.Length);
             Assert.All(
                 properties,
                 property => Assert.Null(property.GetSetMethod(true)));

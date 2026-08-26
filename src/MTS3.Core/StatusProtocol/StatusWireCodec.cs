@@ -193,6 +193,7 @@ public static class StatusWireCodec
                     case "gotoState": fieldBit = 1 << 6; expectedType = "string"; break;
                     case "moveAxisState": fieldBit = 1 << 7; expectedType = "string"; break;
                     case "isCachedMotionActive": fieldBit = 1 << 8; expectedType = "boolean"; break;
+                    case "publicMotion": fieldBit = 1 << 9; expectedType = "string"; break;
                     default: continue;
                 }
 
@@ -230,7 +231,7 @@ public static class StatusWireCodec
                 ex);
         }
 
-        if (seenFields != allRequiredFields)
+        if ((seenFields & allRequiredFields) != allRequiredFields)
         {
             throw new InvalidDataException(
                 "The status payload is missing one or more required version 1 fields.");
@@ -292,6 +293,11 @@ public static class StatusWireCodec
 
         ValidateGotoState(message.GotoState);
         ValidateMoveAxisState(message.MoveAxisState);
+
+        if (message.PublicMotion != null)
+        {
+            ValidatePublicMotion(message.PublicMotion);
+        }
     }
 
     private static void ValidateGotoState(string state)
@@ -327,6 +333,23 @@ public static class StatusWireCodec
             default:
                 throw new InvalidDataException(
                     $"Unsupported MoveAxis state: '{state ?? "<null>"}'.");
+        }
+    }
+
+    private static void ValidatePublicMotion(string motion)
+    {
+        switch (motion)
+        {
+            case StatusWireProtocol.PublicMotionUnknown:
+            case StatusWireProtocol.PublicMotionTracking:
+            case StatusWireProtocol.PublicMotionGoto:
+            case StatusWireProtocol.PublicMotionManualSlew:
+            case StatusWireProtocol.PublicMotionFraming:
+            case StatusWireProtocol.PublicMotionStopping:
+                return;
+            default:
+                throw new InvalidDataException(
+                    $"Unsupported public motion: '{motion ?? "<null>"}'.");
         }
     }
 

@@ -28,7 +28,8 @@ namespace ASCOM.LocalServer.Support
                 snapshot.CachedHardwareConnected,
                 MapGotoState(snapshot.GotoState),
                 MapMoveAxisState(snapshot.MoveAxisState),
-                snapshot.IsCachedMotionActive);
+                snapshot.IsCachedMotionActive,
+                MapPublicMotion(snapshot.PublicMotion));
         }
 
         private static string MapGotoState(
@@ -74,6 +75,27 @@ namespace ASCOM.LocalServer.Support
                 case SupportMoveAxisState.Unknown:
                 default:
                     return SharedStatusWireProtocol.MoveAxisUnknown;
+            }
+        }
+
+        private static string MapPublicMotion(
+            SupportPublicMotion motion)
+        {
+            switch (motion)
+            {
+                case SupportPublicMotion.Tracking:
+                    return SharedStatusWireProtocol.PublicMotionTracking;
+                case SupportPublicMotion.Goto:
+                    return SharedStatusWireProtocol.PublicMotionGoto;
+                case SupportPublicMotion.ManualSlew:
+                    return SharedStatusWireProtocol.PublicMotionManualSlew;
+                case SupportPublicMotion.Framing:
+                    return SharedStatusWireProtocol.PublicMotionFraming;
+                case SupportPublicMotion.Stopping:
+                    return SharedStatusWireProtocol.PublicMotionStopping;
+                case SupportPublicMotion.Unknown:
+                default:
+                    return SharedStatusWireProtocol.PublicMotionUnknown;
             }
         }
     }

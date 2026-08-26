@@ -19,7 +19,7 @@ namespace MTS3.Ascom.Telescope.Tests
             "ASCOM.LocalServer.Support.StatusWireProducerAdapter";
 
         private const string GoldenJson =
-            "{\"version\":1,\"kind\":\"status\",\"capturedUtc\":\"2026-08-12T01:02:03.4567890Z\",\"connectedAscomClientCount\":2,\"configuredComPort\":\"COM17\",\"cachedHardwareConnected\":true,\"gotoState\":\"moving\",\"moveAxisState\":\"primaryPositive\",\"isCachedMotionActive\":true}";
+            "{\"version\":1,\"kind\":\"status\",\"capturedUtc\":\"2026-08-12T01:02:03.4567890Z\",\"connectedAscomClientCount\":2,\"configuredComPort\":\"COM17\",\"cachedHardwareConnected\":true,\"gotoState\":\"moving\",\"moveAxisState\":\"primaryPositive\",\"isCachedMotionActive\":true,\"publicMotion\":\"unknown\"}";
 
         private static readonly UTF8Encoding Utf8WithoutBom =
             new UTF8Encoding(false, true);

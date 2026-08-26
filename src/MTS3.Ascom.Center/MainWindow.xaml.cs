@@ -628,12 +628,39 @@ namespace MTS3.Ascom.Center
         }
 
 
+        private static string FormatPublicMotion(
+            string motion)
+        {
+            switch (motion)
+            {
+                case StatusWireProtocol.PublicMotionTracking:
+                    return "Tracking";
+
+                case StatusWireProtocol.PublicMotionGoto:
+                    return "GOTO";
+
+                case StatusWireProtocol.PublicMotionManualSlew:
+                    return "Manual Slew";
+
+                case StatusWireProtocol.PublicMotionFraming:
+                    return "Framing";
+
+                case StatusWireProtocol.PublicMotionStopping:
+                    return "Stopping...";
+
+                case StatusWireProtocol.PublicMotionUnknown:
+                default:
+                    return "-";
+            }
+        }
+
         private void SetOfflineDisplay()
         {
             DriverValueTextBlock.Text = "Offline";
             AscomClientsValueTextBlock.Text = "-";
             ComValueTextBlock.Text = "-";
             HardwareValueTextBlock.Text = "-";
+            PublicMotionTextBlock.Text = "-";
         }
 
         private void ApplyStatus(StatusWireMessage message)
@@ -650,6 +677,8 @@ namespace MTS3.Ascom.Center
                 message.CachedHardwareConnected
                     ? "Connected"
                     : "Disconnected";
+            PublicMotionTextBlock.Text =
+                FormatPublicMotion(message.PublicMotion);
         }
     }
 }

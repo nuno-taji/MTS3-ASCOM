@@ -24,6 +24,13 @@ public static class StatusWireProtocol
     public const string MoveAxisSecondaryNegative = "secondaryNegative";
     public const string MoveAxisSecondaryStopping = "secondaryStopping";
 
+    public const string PublicMotionUnknown = "unknown";
+    public const string PublicMotionTracking = "tracking";
+    public const string PublicMotionGoto = "goto";
+    public const string PublicMotionManualSlew = "manualSlew";
+    public const string PublicMotionFraming = "framing";
+    public const string PublicMotionStopping = "stopping";
+
     public const string StatusPipeNamePrefix =
         "ASCOM.MtsMTS3Telescope.Center.Status.v1.Session-";
 
