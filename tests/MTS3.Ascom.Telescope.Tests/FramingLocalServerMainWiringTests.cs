@@ -215,6 +215,38 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void
+            Main_UsesWatchdogLifecycleAwareFramingBridgeComposition()
+        {
+            DriverReflection.Load();
+
+            MethodInfo main =
+                RequireMain();
+
+            IReadOnlyList<ResolvedInstruction> instructions =
+                ReadResolvedInstructions(
+                    main);
+
+            int createBridge =
+                RequireInstructionWithParameterCount(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "CreateFramingControlBridge",
+                    3);
+
+            int createWatchdog =
+                RequireInstruction(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "CreateFramingHeartbeatWatchdogTimer");
+
+            Assert.True(
+                createBridge <
+                createWatchdog);
+        }
+        [Fact]
         public void Main_CreatesWatchdogBeforeThreeArgumentActivation()
         {
             DriverReflection.Load();
@@ -304,6 +336,61 @@ namespace MTS3.Ascom.Telescope.Tests
                 supportDispose);
         }
 
+        [Fact]
+        public void
+            Main_WiresRetainedFinalDisconnectResolverAndExitRecheckIntoExistingWatchdog()
+        {
+            DriverReflection.Load();
+
+            MethodInfo main =
+                RequireMain();
+
+            IReadOnlyList<ResolvedInstruction> instructions =
+                ReadResolvedInstructions(
+                    main);
+
+            int resolverDelegate =
+                RequireInstruction(
+                    instructions,
+                    0xFE06,
+                    TelescopeHardwareTypeName,
+                    "TryResolveRetainedFramingFinalDisconnectSafetyStop");
+
+            int exitRecheckDelegate =
+                RequireInstruction(
+                    instructions,
+                    0xFE06,
+                    ServerTypeName,
+                    "ExitIf");
+
+            int createWatchdog =
+                RequireInstructionWithParameterCount(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "CreateFramingHeartbeatWatchdogTimer",
+                    3);
+
+            int activate =
+                RequireInstructionWithParameterCount(
+                    instructions,
+                    0x28,
+                    ServerTypeName,
+                    "TryActivateFramingControlBridge",
+                    3);
+
+            Assert.True(
+                resolverDelegate <
+                    createWatchdog);
+
+            Assert.True(
+                exitRecheckDelegate <
+                    createWatchdog);
+
+            Assert.True(
+                createWatchdog <
+                    activate);
+        }
         private static int RequireInstructionWithParameterCount(
             IReadOnlyList<ResolvedInstruction> instructions,
             int opcode,

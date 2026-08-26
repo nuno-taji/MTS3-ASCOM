@@ -58,10 +58,36 @@ namespace ASCOM.LocalServer
             CreateFramingControlBridge(
                 Action requestStopProgress)
         {
+            return
+                CreateFramingControlBridge(
+                    requestStopProgress,
+                    () => { },
+                    () => { });
+        }
+
+        internal static
+            global::ASCOM.LocalServer.FramingControl.FramingControlBridge
+            CreateFramingControlBridge(
+                Action requestStopProgress,
+                Action requestWatchdogStart,
+                Action requestWatchdogStop)
+        {
             if (requestStopProgress == null)
             {
                 throw new ArgumentNullException(
                     nameof(requestStopProgress));
+            }
+
+            if (requestWatchdogStart == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestWatchdogStart));
+            }
+
+            if (requestWatchdogStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestWatchdogStop));
             }
 
             string pipeName =
@@ -77,6 +103,8 @@ namespace ASCOM.LocalServer
                     global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
                         .StopFraming,
                     requestStopProgress,
+                    requestWatchdogStart,
+                    requestWatchdogStop,
                     null);
         }
 
@@ -154,10 +182,43 @@ namespace ASCOM.LocalServer
             CreateFramingHeartbeatWatchdogTimer(
                 global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge)
         {
+            return
+                CreateFramingHeartbeatWatchdogTimer(
+                    framingBridge,
+                    () => false,
+                    () => { });
+        }
+
+        /// <summary>
+        /// Creates the existing Framing Heartbeat watchdog Timer with the
+        /// retained final-disconnect safety resolver owned by the same Timer.
+        ///
+        /// The retained hardware safety condition has priority over ordinary
+        /// Heartbeat expiry so physical-stop progression cannot begin while
+        /// final-disconnect STOP delivery remains unresolved.
+        /// </summary>
+        internal static System.Windows.Forms.Timer
+            CreateFramingHeartbeatWatchdogTimer(
+                global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
+                Func<bool> resolveRetainedFinalDisconnectSafetyStop,
+                Action recheckServerExit)
+        {
             if (framingBridge == null)
             {
                 throw new ArgumentNullException(
                     nameof(framingBridge));
+            }
+
+            if (resolveRetainedFinalDisconnectSafetyStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(resolveRetainedFinalDisconnectSafetyStop));
+            }
+
+            if (recheckServerExit == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(recheckServerExit));
             }
 
             System.Windows.Forms.Timer timer =
@@ -170,23 +231,54 @@ namespace ASCOM.LocalServer
             timer.Tick +=
                 (sender, eventArgs) =>
                 {
+                    bool retainedFinalDisconnectCompleted;
+
                     try
                     {
-                        framingBridge.TryHandleHeartbeatTimeout(
-                            TimeSpan.FromMilliseconds(
-                                FramingHeartbeatTimeoutMilliseconds));
+                        retainedFinalDisconnectCompleted =
+                            framingBridge
+                                .TryResolveRetainedFinalDisconnect(
+                                    resolveRetainedFinalDisconnectSafetyStop);
                     }
                     catch
                     {
-                        // Heartbeat timeout safety is fail-closed.
-                        // Bridge state remains authoritative; a watchdog
-                        // Tick failure must not terminate the message loop.
+                        // Retained final-disconnect safety has priority.
+                        // Do not allow ordinary Heartbeat expiry to issue a
+                        // competing STOP or start physical progression.
+                        return;
+                    }
+
+                    if (retainedFinalDisconnectCompleted)
+                    {
+                        timer.Stop();
+
+                        recheckServerExit();
+
+                        return;
+                    }
+
+                    try
+                    {
+                        bool handledHeartbeatTimeout =
+                            framingBridge.TryHandleHeartbeatTimeout(
+                                TimeSpan.FromMilliseconds(
+                                    FramingHeartbeatTimeoutMilliseconds));
+
+                        if (!handledHeartbeatTimeout)
+                        {
+                            framingBridge.TryRetryFailedStop();
+                        }
+                    }
+                    catch
+                    {
+                        // Framing safety is fail-closed. Bridge state remains
+                        // authoritative; a failed STOP remains unresolved and
+                        // the next watchdog Tick may retry it.
                     }
                 };
 
             return timer;
         }
-
         /// <summary>
         /// Creates the disabled Framing physical-stop progress Timer.
         /// The Local Server lifecycle owner decides when to start it.
@@ -277,9 +369,8 @@ namespace ASCOM.LocalServer
         }
 
         /// <summary>
-        /// Activates Framing control with the independent Heartbeat
-        /// watchdog enabled while the physical-stop progress Timer
-        /// remains disabled until STOP requests progression.
+        /// Activates Framing control while leaving both Framing Timers
+        /// disabled until the active session or successful STOP requests them.
         /// </summary>
         internal static bool TryActivateFramingControlBridge(
             global::ASCOM.LocalServer.FramingControl.FramingControlBridge framingBridge,
@@ -295,7 +386,6 @@ namespace ASCOM.LocalServer
 
             try
             {
-                framingWatchdogTimer.Start();
 
                 if (!TryStartFramingControlBridge(
                         framingBridge))
@@ -533,9 +623,33 @@ namespace ASCOM.LocalServer
                             }
                         });
 
+                Action requestWatchdogStart =
+                    () => framingSynchronizationContext.Post(
+                        state =>
+                        {
+                            if (framingWatchdogTimer != null)
+                            {
+                                framingWatchdogTimer.Start();
+                            }
+                        },
+                        null);
+
+                Action requestWatchdogStop =
+                    () => framingSynchronizationContext.Post(
+                        state =>
+                        {
+                            if (framingWatchdogTimer != null)
+                            {
+                                framingWatchdogTimer.Stop();
+                            }
+                        },
+                        null);
+
                 framingBridge =
                     CreateFramingControlBridge(
-                        requestStopProgress);
+                        requestStopProgress,
+                        requestWatchdogStart,
+                        requestWatchdogStop);
 
                 framingProgressTimer =
                     CreateFramingStopProgressTimer(
@@ -545,7 +659,10 @@ namespace ASCOM.LocalServer
 
                 framingWatchdogTimer =
                     CreateFramingHeartbeatWatchdogTimer(
-                        framingBridge);
+                        framingBridge,
+                        global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
+                            .TryResolveRetainedFramingFinalDisconnectSafetyStop,
+                        ExitIf);
 
                 if (!TryActivateFramingControlBridge(
                         framingBridge,

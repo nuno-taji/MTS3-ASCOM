@@ -445,6 +445,78 @@ namespace MTS3.Ascom.Telescope.Tests
 
         [Fact]
         public void
+            UncertainStart_StopFailure_RequestsWatchdogForRetry()
+        {
+            InvalidOperationException startFailure =
+                new InvalidOperationException(
+                    "Simulated uncertain START failure.");
+
+            InvalidOperationException stopFailure =
+                new InvalidOperationException(
+                    "Simulated uncertain START safety-stop failure.");
+
+            int stopCallCount =
+                0;
+
+            int progressRequestCount =
+                0;
+
+            int watchdogStartRequestCount =
+                0;
+
+            int watchdogStopRequestCount =
+                0;
+
+            using (IDisposable bridge =
+                CreateBridgeWithWatchdogLifecycle(
+                    message => throw startFailure,
+                    () =>
+                    {
+                        stopCallCount++;
+                        throw stopFailure;
+                    },
+                    () => progressRequestCount++,
+                    () => watchdogStartRequestCount++,
+                    () => watchdogStopRequestCount++))
+            {
+                InvalidOperationException actual =
+                    Assert.Throws<InvalidOperationException>(
+                        () =>
+                            InvokeStart(
+                                bridge,
+                                SessionA));
+
+                Assert.Same(
+                    startFailure,
+                    actual);
+
+                Assert.Equal(
+                    1,
+                    stopCallCount);
+
+                // The START result is uncertain and its safety STOP failed.
+                // Even though normal Active arming was never reached, the
+                // server-owned watchdog must now own retry progression.
+                Assert.Equal(
+                    1,
+                    watchdogStartRequestCount);
+
+                Assert.Equal(
+                    0,
+                    watchdogStopRequestCount);
+
+                Assert.Equal(
+                    0,
+                    progressRequestCount);
+
+                Assert.Equal(
+                    "Stopping",
+                    ReadSessionStateName(
+                        bridge));
+            }
+        }
+        [Fact]
+        public void
             Start_MonotonicSourceFailureUsesExistingUncertainStartSafetyStop()
         {
             InvalidOperationException expected =
@@ -487,6 +559,88 @@ namespace MTS3.Ascom.Telescope.Tests
                     ReadSessionStateName(
                         bridge));
             }
+        }
+        private static IDisposable CreateBridgeWithWatchdogLifecycle(
+            Func<FramingStartWireMessage, bool> startFraming,
+            Action stopFraming,
+            Action requestStopProgress,
+            Action requestWatchdogStart,
+            Action requestWatchdogStop)
+        {
+            if (startFraming == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(startFraming));
+            }
+
+            if (stopFraming == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(stopFraming));
+            }
+
+            if (requestStopProgress == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestStopProgress));
+            }
+
+            if (requestWatchdogStart == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestWatchdogStart));
+            }
+
+            if (requestWatchdogStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestWatchdogStop));
+            }
+
+            Type bridgeType =
+                LoadBridgeType();
+
+            ConstructorInfo constructor =
+                bridgeType.GetConstructor(
+                    InstanceMemberFlags,
+                    null,
+                    new[]
+                    {
+                        typeof(string),
+                        typeof(Func<FramingStartWireMessage, bool>),
+                        typeof(Action),
+                        typeof(Action),
+                        typeof(Action),
+                        typeof(Action),
+                        typeof(Action<Exception>)
+                    },
+                    null);
+
+            if (constructor == null)
+            {
+                throw new XunitException(
+                    "Required watchdog-lifecycle FramingControlBridge " +
+                    "constructor was not found.");
+            }
+
+            object instance =
+                constructor.Invoke(
+                    new object[]
+                    {
+                        "MTS3-ASCOM-FC-4E5K-" +
+                            Guid.NewGuid().ToString("N"),
+                        startFraming,
+                        stopFraming,
+                        requestStopProgress,
+                        requestWatchdogStart,
+                        requestWatchdogStop,
+                        new Action<Exception>(
+                            _ => { })
+                    });
+
+            return
+                Assert.IsAssignableFrom<IDisposable>(
+                    instance);
         }
         private static IDisposable CreateBridge(
             Func<TimeSpan> getMonotonicElapsed,

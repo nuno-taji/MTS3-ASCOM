@@ -727,6 +727,105 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 nowUtc;
         }
         /// <summary>
+        /// Returns true only while the final ASCOM client has departed but
+        /// Framing hardware authority is intentionally retained because the
+        /// final safety STOP could not be confirmed as sent.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static bool
+            HasRetainedFramingFinalDisconnectAuthority()
+        {
+            return
+                uniqueIds.Count == 0 &&
+                connectedState &&
+                protocol != null &&
+                framingHardwareState ==
+                    FramingHardwareState.Active;
+        }
+
+        /// <summary>
+        /// Prevents a new ASCOM connection from replacing retained Framing
+        /// hardware authority before the unresolved safety STOP is resolved.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void EnsureNewConnectionAllowed()
+        {
+            if (!HasRetainedFramingFinalDisconnectAuthority())
+            {
+                return;
+            }
+
+            throw new ASCOM.InvalidOperationException(
+                "A previous Framing final-disconnect safety STOP remains unresolved.");
+        }
+
+        /// <summary>
+        /// Performs the existing final-disconnect bookkeeping after the
+        /// protocol has been disconnected, or when no live protocol remains.
+        ///
+        /// connectionLock must already be held by the caller.
+        /// </summary>
+        private static void CompleteFinalDisconnectTeardown()
+        {
+            if (transport != null)
+            {
+                transport.Dispose();
+            }
+
+            protocol =
+                null;
+
+            transport =
+                null;
+
+            connectedState =
+                false;
+
+            ResetSlewTrackingState();
+            ResetMoveAxisState();
+            ResetFramingStopMonitoringState();
+
+            framingHardwareState =
+                FramingHardwareState.Idle;
+        }
+
+        /// <summary>
+        /// Retries a Framing safety STOP whose final-disconnect write failed.
+        ///
+        /// The same idempotent :Q# is retried while the Local Server still
+        /// owns the retained protocol. A successful retry is followed by the
+        /// deferred hardware disconnect and teardown. The Local Server
+        /// lifetime hold is released only after that teardown succeeds.
+        /// </summary>
+        internal static bool
+            TryResolveRetainedFramingFinalDisconnectSafetyStop()
+        {
+            lock (connectionLock)
+            {
+                if (!HasRetainedFramingFinalDisconnectAuthority())
+                {
+                    return false;
+                }
+
+                protocol.StopAllMotion();
+                protocol.Disconnect();
+
+                CompleteFinalDisconnectTeardown();
+
+                global::ASCOM.LocalServer.Server
+                    .DecrementServerLockLock();
+
+                LogMessage(
+                    "SetConnected",
+                    "Retained Framing final-disconnect safety STOP resolved. " +
+                    "Hardware connection teardown completed.");
+
+                return true;
+            }
+        }
+        /// <summary>
         /// Synchronously connects to or disconnects from the hardware
         /// </summary>
         /// <param name="uniqueId">Driver's unique ID</param>
@@ -764,6 +863,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                     if (uniqueIds.Count == 0)
                     {
+                        EnsureNewConnectionAllowed();
+
                         LogMessage(
                             "SetConnected",
                             $"Opening MTS-3 connection on {comPort}.");
@@ -876,13 +977,38 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             "SetConnected",
                             "Closing the MTS-3 hardware connection.");
 
+                        bool retainFramingFinalDisconnectAuthority =
+                            false;
+
                         try
                         {
                             if (protocol != null && protocol.IsConnected)
                             {
                                 if (ShouldStopMotionBeforeFinalDisconnect())
                                 {
-                                    protocol.StopAllMotion();
+                                    try
+                                    {
+                                        protocol.StopAllMotion();
+                                    }
+                                    catch
+                                    {
+                                        if (framingHardwareState ==
+                                            FramingHardwareState.Active)
+                                        {
+                                            global::ASCOM.LocalServer.Server
+                                                .IncrementServerLockCount();
+
+                                            retainFramingFinalDisconnectAuthority =
+                                                true;
+
+                                            LogMessage(
+                                                "SetConnected",
+                                                "Framing final-disconnect safety STOP failed. " +
+                                                "Retaining hardware authority for server-owned retry.");
+                                        }
+
+                                        throw;
+                                    }
                                 }
 
                                 protocol.Disconnect();
@@ -890,25 +1016,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         }
                         finally
                         {
-                            if (transport != null)
+                            if (!retainFramingFinalDisconnectAuthority)
                             {
-                                transport.Dispose();
+                                CompleteFinalDisconnectTeardown();
                             }
-
-                            protocol = null;
-                            transport = null;
-                            connectedState = false;
-
-                            ResetSlewTrackingState();
-                            ResetMoveAxisState();
-                            ResetFramingStopMonitoringState();
-                            framingHardwareState =
-                                FramingHardwareState.Idle;
                         }
 
-                        LogMessage(
-                            "SetConnected",
-                            "MTS-3 hardware connection closed.");
+                        if (!retainFramingFinalDisconnectAuthority)
+                        {
+                            LogMessage(
+                                "SetConnected",
+                                "MTS-3 hardware connection closed.");
+                        }
                     }
                     else
                     {
@@ -2217,6 +2336,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             lock (connectionLock)
             {
+                if (HasRetainedFramingFinalDisconnectAuthority())
+                {
+                    throw new System.InvalidOperationException(
+                        "Framing final-disconnect safety STOP remains unresolved.");
+                }
+
                 switch (framingHardwareState)
                 {
                     case FramingHardwareState.Idle:

@@ -28,7 +28,7 @@ namespace MTS3.Ascom.Telescope.Tests
             BindingFlags.NonPublic;
 
         [Fact]
-        public void Activate_HealthyBridge_StartsWatchdogAndLeavesProgressDisabled()
+        public void Activate_HealthyBridge_LeavesBothTimersDisabled()
         {
             DriverReflection.Load();
 
@@ -60,7 +60,7 @@ namespace MTS3.Ascom.Telescope.Tests
                         progressTimer,
                         "Enabled"));
 
-                Assert.True(
+                Assert.False(
                     ReadRequiredProperty<bool>(
                         watchdogTimer,
                         "Enabled"));
@@ -74,6 +74,113 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void
+            AcceptedStartAndSuccessfulStop_ControlWatchdogOnlyWhileNeeded()
+        {
+            DriverReflection.Load();
+
+            object? progressTimer =
+                null;
+
+            object? watchdogTimer =
+                null;
+
+            object bridge =
+                CreateBridgeWithWatchdogRequests(
+                    () => { },
+                    () =>
+                    {
+                        InvokeInstanceVoid(
+                            progressTimer!,
+                            "Start");
+                    },
+                    () =>
+                    {
+                        InvokeInstanceVoid(
+                            watchdogTimer!,
+                            "Start");
+                    },
+                    () =>
+                    {
+                        InvokeInstanceVoid(
+                            watchdogTimer!,
+                            "Stop");
+                    });
+
+            progressTimer =
+                CreateProgressTimer(
+                    bridge);
+
+            watchdogTimer =
+                CreateWatchdogTimer(
+                    bridge);
+
+            try
+            {
+                Assert.True(
+                    InvokeTryActivate(
+                        bridge,
+                        progressTimer,
+                        watchdogTimer));
+
+                Assert.False(
+                    ReadRequiredProperty<bool>(
+                        progressTimer,
+                        "Enabled"));
+
+                Assert.False(
+                    ReadRequiredProperty<bool>(
+                        watchdogTimer,
+                        "Enabled"));
+
+                string sessionId =
+                    Guid.NewGuid().ToString("D");
+
+                FramingStartResultWireMessage startResult =
+                    InvokeStart(
+                        bridge,
+                        sessionId);
+
+                Assert.True(
+                    startResult.Accepted);
+
+                Assert.False(
+                    ReadRequiredProperty<bool>(
+                        progressTimer,
+                        "Enabled"));
+
+                Assert.True(
+                    ReadRequiredProperty<bool>(
+                        watchdogTimer,
+                        "Enabled"));
+
+                FramingStopResultWireMessage stopResult =
+                    InvokeStop(
+                        bridge,
+                        sessionId);
+
+                Assert.True(
+                    stopResult.Accepted);
+
+                Assert.False(
+                    ReadRequiredProperty<bool>(
+                        watchdogTimer,
+                        "Enabled"));
+
+                Assert.True(
+                    ReadRequiredProperty<bool>(
+                        progressTimer,
+                        "Enabled"));
+            }
+            finally
+            {
+                DisposeDirectly(
+                    watchdogTimer!,
+                    progressTimer!,
+                    bridge);
+            }
+        }
         [Fact]
         public void Activate_DisposedBridge_FailsSoftAndLeavesBothTimersDisabled()
         {
@@ -307,6 +414,146 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        private static object CreateBridgeWithWatchdogRequests(
+            Action stopFraming,
+            Action requestStopProgress,
+            Action requestWatchdogStart,
+            Action requestWatchdogStop)
+        {
+            Type bridgeType =
+                RequireLoadedType(
+                    BridgeTypeName);
+
+            ConstructorInfo? constructor =
+                bridgeType.GetConstructor(
+                    InstanceMemberFlags,
+                    null,
+                    new[]
+                    {
+                        typeof(string),
+                        typeof(Func<FramingStartWireMessage, bool>),
+                        typeof(Action),
+                        typeof(Action),
+                        typeof(Action),
+                        typeof(Action),
+                        typeof(Action<Exception>)
+                    },
+                    null);
+
+            if (constructor == null)
+            {
+                throw new XunitException(
+                    "Required FramingControlBridge watchdog-lifecycle " +
+                    "constructor was not found.");
+            }
+
+            object? bridge =
+                constructor.Invoke(
+                    new object[]
+                    {
+                        "MTS3-ASCOM-FC-4E5K-" +
+                            Guid.NewGuid().ToString("N"),
+                        new Func<FramingStartWireMessage, bool>(
+                            _ => true),
+                        stopFraming,
+                        requestStopProgress,
+                        requestWatchdogStart,
+                        requestWatchdogStop,
+                        new Action<Exception>(
+                            _ => { })
+                    });
+
+            if (bridge == null)
+            {
+                throw new XunitException(
+                    "FramingControlBridge construction returned null.");
+            }
+
+            return bridge;
+        }
+
+        private static FramingStartResultWireMessage InvokeStart(
+            object bridge,
+            string sessionId)
+        {
+            return
+                InvokePrivateResult<FramingStartResultWireMessage>(
+                    bridge,
+                    "HandleStart",
+                    typeof(FramingStartWireMessage),
+                    new FramingStartWireMessage(
+                        FramingWireProtocol.ProtocolVersion,
+                        FramingWireProtocol.StartKind,
+                        sessionId,
+                        FramingWireProtocol.AxisPrimary,
+                        FramingWireProtocol.DirectionPositive,
+                        FramingWireProtocol.SpeedFine));
+        }
+
+        private static FramingStopResultWireMessage InvokeStop(
+            object bridge,
+            string sessionId)
+        {
+            return
+                InvokePrivateResult<FramingStopResultWireMessage>(
+                    bridge,
+                    "HandleStop",
+                    typeof(FramingStopWireMessage),
+                    new FramingStopWireMessage(
+                        FramingWireProtocol.ProtocolVersion,
+                        FramingWireProtocol.StopKind,
+                        sessionId));
+        }
+
+        private static T InvokePrivateResult<T>(
+            object instance,
+            string methodName,
+            Type parameterType,
+            object argument)
+        {
+            MethodInfo? method =
+                instance
+                    .GetType()
+                    .GetMethod(
+                        methodName,
+                        InstanceMemberFlags,
+                        null,
+                        new[]
+                        {
+                            parameterType
+                        },
+                        null);
+
+            if (method == null)
+            {
+                throw new XunitException(
+                    $"Required method '{methodName}' was not found.");
+            }
+
+            try
+            {
+                object? result =
+                    method.Invoke(
+                        instance,
+                        new[]
+                        {
+                            argument
+                        });
+
+                return
+                    Assert.IsType<T>(
+                        result);
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo
+                    .Capture(ex.InnerException)
+                    .Throw();
+
+                throw;
+            }
+        }
         private static bool InvokeTryActivate(
             object bridge,
             object progressTimer,

@@ -22,6 +22,8 @@ namespace ASCOM.LocalServer.FramingControl
 
         private readonly Action stopFraming;
         private readonly Action requestStopProgress;
+        private readonly Action requestWatchdogStart;
+        private readonly Action requestWatchdogStop;
         private readonly Action<Exception> reportFailure;
         private readonly Func<TimeSpan> getMonotonicElapsed;
 
@@ -68,6 +70,40 @@ namespace ASCOM.LocalServer.FramingControl
             Func<FramingStartWireMessage, bool> startFraming,
             Action stopFraming,
             Action requestStopProgress,
+            Action requestWatchdogStart,
+            Action requestWatchdogStop,
+            Action<Exception> reportFailure)
+            : this(
+                pipeName,
+                startFraming,
+                stopFraming,
+                requestStopProgress,
+                reportFailure,
+                CreateMonotonicElapsedSource())
+        {
+            if (requestWatchdogStart == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestWatchdogStart));
+            }
+
+            if (requestWatchdogStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(requestWatchdogStop));
+            }
+
+            this.requestWatchdogStart =
+                requestWatchdogStart;
+
+            this.requestWatchdogStop =
+                requestWatchdogStop;
+        }
+        internal FramingControlBridge(
+            string pipeName,
+            Func<FramingStartWireMessage, bool> startFraming,
+            Action stopFraming,
+            Action requestStopProgress,
             Action<Exception> reportFailure,
             Func<TimeSpan> getMonotonicElapsed)
         {
@@ -104,6 +140,12 @@ namespace ASCOM.LocalServer.FramingControl
             this.requestStopProgress =
                 requestStopProgress;
 
+            this.requestWatchdogStart =
+                () => { };
+
+            this.requestWatchdogStop =
+                () => { };
+
             this.reportFailure =
                 reportFailure;
 
@@ -134,6 +176,108 @@ namespace ASCOM.LocalServer.FramingControl
             }
         }
 
+        /// <summary>
+        /// Retires the Framing session after the hardware-owned retained
+        /// final-disconnect safety STOP and teardown have completed.
+        ///
+        /// This method performs no hardware STOP and starts no physical-stop
+        /// progression. It only removes the obsolete Bridge session.
+        /// </summary>
+        /// <summary>
+        /// Resolves retained final-disconnect hardware safety and retires
+        /// the obsolete Framing session under one Bridge serialization
+        /// boundary.
+        ///
+        /// Holding controlLock across the hardware resolver prevents an
+        /// ordinary pipe STOP from entering HandleStop between hardware
+        /// teardown and Bridge session retirement.
+        /// </summary>
+        internal bool TryResolveRetainedFinalDisconnect(
+            Func<bool> resolveRetainedFinalDisconnectSafetyStop)
+        {
+            if (resolveRetainedFinalDisconnectSafetyStop == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(resolveRetainedFinalDisconnectSafetyStop));
+            }
+
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+
+                if (!resolveRetainedFinalDisconnectSafetyStop())
+                {
+                    return false;
+                }
+
+                // Monitor locks are re-entrant on the owning thread.
+                // Keep controlLock held while the existing completion
+                // routine retires the Bridge session.
+                return TryCompleteRetainedFinalDisconnect();
+            }
+        }
+        internal bool TryCompleteRetainedFinalDisconnect()
+        {
+            lock (controlLock)
+            {
+                if (disposed)
+                {
+                    return false;
+                }
+
+                if (sessionGate.State ==
+                    FramingSessionState.Idle)
+                {
+                    heartbeatLeaseElapsed =
+                        null;
+
+                    ResetStoppingOutcome();
+
+                    return true;
+                }
+
+                string sessionId =
+                    sessionGate.CurrentSessionId;
+
+                if (sessionId == null)
+                {
+                    return false;
+                }
+
+                if (sessionGate.State ==
+                    FramingSessionState.Active)
+                {
+                    if (!sessionGate.TryBeginStopping(
+                            sessionId))
+                    {
+                        return false;
+                    }
+                }
+
+                if (sessionGate.State !=
+                    FramingSessionState.Stopping)
+                {
+                    return false;
+                }
+
+                bool completed =
+                    sessionGate.TryCompleteStop(
+                        sessionId);
+
+                if (completed)
+                {
+                    heartbeatLeaseElapsed =
+                        null;
+
+                    ResetStoppingOutcome();
+                }
+
+                return completed;
+            }
+        }
         internal bool TryCompleteStop(
             string sessionId)
         {
@@ -278,6 +422,46 @@ namespace ASCOM.LocalServer.FramingControl
                     stoppingStopSucceeded =
                         true;
 
+                    RequestWatchdogStopSafely();
+
+                    RequestStopProgressSafely();
+
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    stoppingStopFailure =
+                        ex;
+
+                    throw;
+                }
+            }
+        }
+        internal bool TryRetryFailedStop()
+        {
+            lock (controlLock)
+            {
+                if (disposed ||
+                    sessionGate.State !=
+                        FramingSessionState.Stopping ||
+                    stoppingStopSucceeded ||
+                    stoppingStopFailure == null)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    stopFraming();
+
+                    stoppingStopFailure =
+                        null;
+
+                    stoppingStopSucceeded =
+                        true;
+
+                    RequestWatchdogStopSafely();
+
                     RequestStopProgressSafely();
 
                     return true;
@@ -367,6 +551,8 @@ namespace ASCOM.LocalServer.FramingControl
 
                     TimeSpan leaseElapsed =
                         getMonotonicElapsed();
+
+                    requestWatchdogStart();
 
                     if (!sessionGate.TryActivate(
                             message.FramingSessionId))
@@ -483,6 +669,8 @@ namespace ASCOM.LocalServer.FramingControl
                     stoppingStopSucceeded =
                         true;
 
+                    RequestWatchdogStopSafely();
+
                     RequestStopProgressSafely();
                 }
                 catch (Exception ex)
@@ -554,6 +742,8 @@ namespace ASCOM.LocalServer.FramingControl
                     stoppingStopSucceeded =
                         true;
 
+                    RequestWatchdogStopSafely();
+
                     RequestStopProgressSafely();
                 }
                 catch (Exception ex)
@@ -581,6 +771,8 @@ namespace ASCOM.LocalServer.FramingControl
                 stoppingStopSucceeded =
                     true;
 
+                RequestWatchdogStopSafely();
+
                 RequestStopProgressSafely();
             }
             catch (Exception ex)
@@ -588,9 +780,40 @@ namespace ASCOM.LocalServer.FramingControl
                 stoppingStopFailure =
                     ex;
 
+                RequestWatchdogStartSafely();
+
                 // Preserve the original Start exception as the
                 // connection-origin failure, but retain this safety
                 // failure so disconnect handling fails closed.
+                ReportFailureSafely(
+                    ex);
+            }
+        }
+
+        private void RequestWatchdogStartSafely()
+        {
+            try
+            {
+                requestWatchdogStart();
+            }
+            catch (Exception ex)
+            {
+                // The hardware STOP is still unresolved. Preserve the
+                // unresolved state even if watchdog arming cannot be posted.
+                ReportFailureSafely(
+                    ex);
+            }
+        }
+        private void RequestWatchdogStopSafely()
+        {
+            try
+            {
+                requestWatchdogStop();
+            }
+            catch (Exception ex)
+            {
+                // Hardware STOP has already succeeded.
+                // Timer-stop failure must not undo that safety result.
                 ReportFailureSafely(
                     ex);
             }

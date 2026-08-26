@@ -185,6 +185,13 @@ namespace MTS3.Ascom.Telescope.Tests
 
                 Scope.SetFakeConnectedState(
                     true);
+
+                // These are ordinary StopFraming tests while a normal
+                // ASCOM hardware owner is still connected. Without a live
+                // unique ID, Active + connected protocol intentionally
+                // represents the retained final-disconnect safety state.
+                Scope.SeedUniqueIds(
+                    Guid.NewGuid());
             }
 
             internal DriverReflection Reflection { get; }
