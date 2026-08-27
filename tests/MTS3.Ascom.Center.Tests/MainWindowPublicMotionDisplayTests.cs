@@ -114,7 +114,7 @@ namespace MTS3.Ascom.Center.Tests
                                     element =>
                                         string.Equals(
                                             (string)element.Attribute("Text"),
-                                            "Incident Report",
+                                            "Diagnostics",
                                             StringComparison.Ordinal)));
 
             Assert.Equal(

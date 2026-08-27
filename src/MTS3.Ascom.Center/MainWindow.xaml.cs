@@ -547,6 +547,10 @@ namespace MTS3.Ascom.Center
                         text,
                         incident.Detail);
                 }
+
+                AppendIncidentHistoricalDiagnostics(
+                    text,
+                    incident);
             }
 
             return text.ToString();
@@ -630,6 +634,132 @@ namespace MTS3.Ascom.Center
                 "Additional safety information was recorded.");
         }
 
+
+        private static void AppendIncidentHistoricalDiagnostics(
+            StringBuilder text,
+            RapUpIncidentWireRecord incident)
+        {
+            RapUpStatusSnapshotWireRecord status =
+                incident.StatusAtIncident;
+
+            RapUpEventContextWireRecord[] beforeIncident =
+                incident.BeforeIncident ??
+                Array.Empty<RapUpEventContextWireRecord>();
+
+            RapUpEventContextWireRecord[] afterIncident =
+                incident.AfterIncident ??
+                Array.Empty<RapUpEventContextWireRecord>();
+
+            if (status == null &&
+                beforeIncident.Length == 0 &&
+                afterIncident.Length == 0)
+            {
+                return;
+            }
+
+            if (status != null)
+            {
+                text.AppendLine();
+                text.AppendLine();
+                text.AppendLine("Status at incident:");
+
+                text.Append("  Clients: ");
+                text.Append(
+                    status.ConnectedAscomClientCount.ToString(
+                        CultureInfo.InvariantCulture));
+                text.AppendLine();
+
+                text.Append("  COM: ");
+                text.Append(
+                    string.IsNullOrWhiteSpace(
+                        status.ConfiguredComPort)
+                        ? "-"
+                        : status.ConfiguredComPort);
+                text.AppendLine();
+
+                text.Append("  Hardware: ");
+                text.Append(
+                    status.CachedHardwareConnected
+                        ? "Connected"
+                        : "Disconnected");
+                text.AppendLine();
+
+                text.Append("  GOTO: ");
+                text.Append(status.GotoState);
+                text.AppendLine();
+
+                text.Append("  MoveAxis: ");
+                text.Append(status.MoveAxisState);
+                text.AppendLine();
+
+                text.Append("  Motion active: ");
+                text.Append(
+                    status.IsCachedMotionActive
+                        ? "Yes"
+                        : "No");
+            }
+
+            if (beforeIncident.Length != 0)
+            {
+                text.AppendLine();
+                text.AppendLine();
+                text.AppendLine("Before incident:");
+
+                AppendIncidentEventContexts(
+                    text,
+                    beforeIncident);
+            }
+
+            if (afterIncident.Length != 0)
+            {
+                text.AppendLine();
+                text.AppendLine();
+                text.AppendLine("After incident:");
+
+                AppendIncidentEventContexts(
+                    text,
+                    afterIncident);
+            }
+        }
+
+        private static void AppendIncidentEventContexts(
+            StringBuilder text,
+            RapUpEventContextWireRecord[] contexts)
+        {
+            for (int index = 0;
+                 index < contexts.Length;
+                 index++)
+            {
+                RapUpEventContextWireRecord context =
+                    contexts[index];
+
+                text.Append("  ");
+                text.Append(
+                    FormatIncidentLocalTime(
+                        context.CapturedUtc));
+                text.Append(" | ");
+                text.Append(
+                    string.IsNullOrWhiteSpace(context.Category)
+                        ? "-"
+                        : context.Category);
+                text.Append(" | ");
+                text.Append(
+                    string.IsNullOrWhiteSpace(context.Code)
+                        ? "-"
+                        : context.Code);
+
+                if (!string.IsNullOrWhiteSpace(context.Detail))
+                {
+                    text.Append(" | ");
+                    text.Append(context.Detail);
+                }
+
+                if (index + 1 < contexts.Length)
+                {
+                    text.AppendLine();
+                }
+            }
+        }
 
         private void UpdateStatusCardDisplay(
             bool statusPipeOnline,

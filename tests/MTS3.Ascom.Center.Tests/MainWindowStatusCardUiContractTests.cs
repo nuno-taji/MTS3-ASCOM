@@ -168,7 +168,7 @@ namespace MTS3.Ascom.Center.Tests
                 "5",
                 (string)framingButton.Attribute("Grid.Row"));
 
-            // Incident report also remains outside collapsed details.
+            // Diagnostics also remains outside collapsed details.
             XElement incidentLabel =
                 rootGrid
                     .Descendants(
@@ -177,7 +177,7 @@ namespace MTS3.Ascom.Center.Tests
                         element =>
                             string.Equals(
                                 (string)element.Attribute("Text"),
-                                "Incident Report",
+                                "Diagnostics",
                                 StringComparison.Ordinal));
 
             Assert.NotNull(

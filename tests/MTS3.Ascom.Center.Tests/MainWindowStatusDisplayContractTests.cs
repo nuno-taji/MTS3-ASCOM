@@ -49,7 +49,7 @@ namespace MTS3.Ascom.Center.Tests
             Assert.Contains("COM", labels);
             Assert.Contains("Hardware", labels);
             Assert.Contains("Framing", labels);
-            Assert.Contains("Incident Report", labels);
+            Assert.Contains("Diagnostics", labels);
 
             Assert.False(
                 labels.Contains("GOTO"),
