@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using System.Threading;
 using MTS3.Ascom.Telescope.Tests.Infrastructure;
+using MTS3.Core.Communication;
 using MTS3.Core.Protocol;
 using MTS3.Core.Safety;
 using Xunit;
@@ -289,6 +290,273 @@ namespace MTS3.Ascom.Telescope.Tests
                         new object[] { throwingHandler });
                 }
             }
+        }
+        [Fact]
+        public void ResponseStreamSynchronizationChanged_CurrentTransport_RaisesForLossAndRecoveryOutsideConnectionLockAndPreservesSerialFailure()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            using (TelescopeHardwareStateScope scope =
+                TelescopeHardwareStateScope.Create(reflection))
+            using (var adapter =
+                new CommunicationStatusSerialPortAdapter())
+            using (var serialTransport =
+                new SerialTransport(adapter))
+            {
+                serialTransport.Connect();
+
+                scope.WriteHardwareField(
+                    "transport",
+                    serialTransport);
+
+                scope.SetFakeConnectedState(
+                    true);
+
+                SubscribeHardwareToResponseStreamSynchronizationChanges(
+                    reflection,
+                    serialTransport);
+
+                object connectionLock =
+                    reflection.ReadHardwareField<object>(
+                        "connectionLock");
+
+                int callCount = 0;
+                bool lockHeld = false;
+
+                Action throwingHandler =
+                    () => throw new InvalidOperationException(
+                        "scripted support subscriber failure");
+
+                Action countingHandler =
+                    () =>
+                    {
+                        callCount++;
+
+                        if (Monitor.IsEntered(connectionLock))
+                        {
+                            lockHeld = true;
+                        }
+                    };
+
+                AddStatusChangedHandler(
+                    reflection,
+                    throwingHandler);
+
+                AddStatusChangedHandler(
+                    reflection,
+                    countingHandler);
+
+                try
+                {
+                    TimeoutException timeout =
+                        Assert.Throws<TimeoutException>(
+                            () => serialTransport.Send(
+                                ":GR#"));
+
+                    Assert.Equal(
+                        CommunicationStatusSerialPortAdapter
+                            .WriteTimeoutMessage,
+                        timeout.Message);
+
+                    Assert.False(
+                        serialTransport.IsResponseStreamSynchronized);
+
+                    Assert.Equal(
+                        1,
+                        callCount);
+
+                    Assert.False(
+                        lockHeld);
+
+                    // No second false transition exists here. An ordinary
+                    // command is blocked before another adapter write.
+                    Assert.Throws<InvalidOperationException>(
+                        () => serialTransport.Send(
+                            ":GD#"));
+
+                    Assert.Equal(
+                        1,
+                        callCount);
+
+                    serialTransport.Disconnect();
+                    serialTransport.Connect();
+
+                    Assert.True(
+                        serialTransport.IsResponseStreamSynchronized);
+
+                    Assert.Equal(
+                        2,
+                        callCount);
+
+                    Assert.False(
+                        lockHeld);
+                }
+                finally
+                {
+                    UnsubscribeHardwareFromResponseStreamSynchronizationChanges(
+                        reflection);
+
+                    RemoveStatusChangedHandler(
+                        reflection,
+                        countingHandler);
+
+                    RemoveStatusChangedHandler(
+                        reflection,
+                        throwingHandler);
+
+                    scope.WriteHardwareField(
+                        "transport",
+                        null);
+                }
+            }
+        }
+
+        [Fact]
+        public void ResponseStreamSynchronizationChanged_StaleTransport_DoesNotRaise()
+        {
+            DriverReflection reflection =
+                DriverReflection.Load();
+
+            using (TelescopeHardwareStateScope scope =
+                TelescopeHardwareStateScope.Create(reflection))
+            using (var staleAdapter =
+                new CommunicationStatusSerialPortAdapter())
+            using (var staleTransport =
+                new SerialTransport(staleAdapter))
+            using (var currentAdapter =
+                new CommunicationStatusSerialPortAdapter())
+            using (var currentTransport =
+                new SerialTransport(currentAdapter))
+            {
+                staleTransport.Connect();
+                currentTransport.Connect();
+
+                scope.WriteHardwareField(
+                    "transport",
+                    currentTransport);
+
+                scope.SetFakeConnectedState(
+                    true);
+
+                // The old source can still have an already-captured callback
+                // during a race. It must not publish current hardware status.
+                SubscribeHardwareToResponseStreamSynchronizationChanges(
+                    reflection,
+                    staleTransport);
+
+                int callCount = 0;
+
+                Action handler =
+                    () => callCount++;
+
+                AddStatusChangedHandler(
+                    reflection,
+                    handler);
+
+                try
+                {
+                    Assert.Throws<TimeoutException>(
+                        () => staleTransport.Send(
+                            ":GR#"));
+
+                    Assert.False(
+                        staleTransport.IsResponseStreamSynchronized);
+
+                    Assert.Equal(
+                        0,
+                        callCount);
+                }
+                finally
+                {
+                    UnsubscribeHardwareFromResponseStreamSynchronizationChanges(
+                        reflection);
+
+                    RemoveStatusChangedHandler(
+                        reflection,
+                        handler);
+
+                    scope.WriteHardwareField(
+                        "transport",
+                        null);
+                }
+            }
+        }
+
+        private static void
+            SubscribeHardwareToResponseStreamSynchronizationChanges(
+                DriverReflection reflection,
+                SerialTransport source)
+        {
+            reflection.InvokeHardwareMethod(
+                "SubscribeToResponseStreamSynchronizationChanges",
+                new[]
+                {
+                    typeof(SerialTransport)
+                },
+                source);
+        }
+
+        private sealed class CommunicationStatusSerialPortAdapter :
+            ISerialPortAdapter
+        {
+            internal const string WriteTimeoutMessage =
+                "scripted communication write timeout";
+
+            public bool IsOpen { get; private set; }
+
+            public int ReadTimeout { get; set; } = 2000;
+
+            public void Open()
+            {
+                IsOpen = true;
+            }
+
+            public void Close()
+            {
+                IsOpen = false;
+            }
+
+            public void Write(string text)
+            {
+                if (!IsOpen)
+                {
+                    throw new InvalidOperationException(
+                        "Serial port is not open.");
+                }
+
+                throw new TimeoutException(
+                    WriteTimeoutMessage);
+            }
+
+            public string ReadTo(string value)
+            {
+                throw new InvalidOperationException(
+                    "Unexpected ReadTo in communication status test.");
+            }
+
+            public int ReadChar()
+            {
+                throw new InvalidOperationException(
+                    "Unexpected ReadChar in communication status test.");
+            }
+
+            public void DiscardInBuffer()
+            {
+            }
+
+            public void Dispose()
+            {
+                IsOpen = false;
+            }
+        }
+        private static void
+            UnsubscribeHardwareFromResponseStreamSynchronizationChanges(
+                DriverReflection reflection)
+        {
+            reflection.InvokeHardwareMethod(
+                "UnsubscribeFromResponseStreamSynchronizationChanges",
+                Type.EmptyTypes);
         }
         private static void AddStatusChangedHandler(
             DriverReflection reflection,

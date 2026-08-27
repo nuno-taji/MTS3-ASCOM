@@ -117,6 +117,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private static SerialTransport transport;
         private static Lx200Protocol protocol;
 
+        private static SerialTransport
+            responseStreamSynchronizationSubscriptionSource;
+
+        private static Action<bool>
+            responseStreamSynchronizationChangedHandler;
+
         /// <summary>
         /// Driver-side state used to determine whether an equatorial GOTO
         /// is starting, moving, settling or idle.
@@ -267,6 +273,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     uniqueIds.Count,
                     comPort,
                     connectedState,
+                    connectedState && transport != null
+                        ? (bool?)transport.IsResponseStreamSynchronized
+                        : null,
                     MapSupportGotoState(slewTrackingState),
                     MapSupportMoveAxisState(moveAxisState),
                     MapSupportFramingState(framingHardwareState));
@@ -527,6 +536,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 try
                 {
+                    UnsubscribeFromResponseStreamSynchronizationChanges();
+
                     if (transport != null)
                     {
                         transport.Dispose();
@@ -784,8 +795,79 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         ///
         /// connectionLock must already be held by the caller.
         /// </summary>
+        private static void
+            SubscribeToResponseStreamSynchronizationChanges(
+                SerialTransport source)
+        {
+            if (source == null)
+            {
+                throw new ArgumentNullException(nameof(source));
+            }
+
+            UnsubscribeFromResponseStreamSynchronizationChanges();
+
+            Action<bool> handler =
+                synchronized =>
+                    OnResponseStreamSynchronizationChanged(
+                        source);
+
+            source.ResponseStreamSynchronizationChanged +=
+                handler;
+
+            responseStreamSynchronizationSubscriptionSource =
+                source;
+
+            responseStreamSynchronizationChangedHandler =
+                handler;
+        }
+
+        private static void
+            UnsubscribeFromResponseStreamSynchronizationChanges()
+        {
+            SerialTransport source =
+                responseStreamSynchronizationSubscriptionSource;
+
+            Action<bool> handler =
+                responseStreamSynchronizationChangedHandler;
+
+            responseStreamSynchronizationSubscriptionSource =
+                null;
+
+            responseStreamSynchronizationChangedHandler =
+                null;
+
+            if (source != null &&
+                handler != null)
+            {
+                source.ResponseStreamSynchronizationChanged -=
+                    handler;
+            }
+        }
+
+        private static void
+            OnResponseStreamSynchronizationChanged(
+                SerialTransport source)
+        {
+            bool raiseSupportStatusChanged;
+
+            lock (connectionLock)
+            {
+                raiseSupportStatusChanged =
+                    connectedState &&
+                    ReferenceEquals(
+                        transport,
+                        source);
+            }
+
+            if (raiseSupportStatusChanged)
+            {
+                HardwareSupportStatusEvents.Raise();
+            }
+        }
         private static void CompleteFinalDisconnectTeardown()
         {
+            UnsubscribeFromResponseStreamSynchronizationChanges();
+
             if (transport != null)
             {
                 transport.Dispose();
@@ -923,12 +1005,17 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                             protocol = newProtocol;
                             connectedState = true;
 
+                            SubscribeToResponseStreamSynchronizationChanges(
+                                newTransport);
+
                             LogMessage(
                                 "SetConnected",
                                 $"MTS-3 connection opened successfully on {comPort}.");
                         }
                         catch (Exception ex)
                         {
+                            UnsubscribeFromResponseStreamSynchronizationChanges();
+
                             if (newTransport != null)
                             {
                                 try

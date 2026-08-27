@@ -21,56 +21,140 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <TextBlock Grid.Row="0"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="Driver" />
-    <TextBlock x:Name="DriverValueTextBlock"
-               Grid.Row="0"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="Offline" />
+    <Border Grid.Row="0"
+            Grid.ColumnSpan="2"
+            Margin="0,0,0,12"
+            Padding="16"
+            BorderBrush="Gray"
+            BorderThickness="1"
+            CornerRadius="4">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-    <TextBlock Grid.Row="1"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="ASCOM Clients" />
-    <TextBlock x:Name="AscomClientsValueTextBlock"
-               Grid.Row="1"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="-" />
+        <TextBlock x:Name="StatusCardSeverityTextBlock"
+                   Grid.Row="0"
+                   FontSize="28"
+                   FontWeight="SemiBold"
+                   Text="注意" />
 
-    <TextBlock Grid.Row="2"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="COM" />
-    <TextBlock x:Name="ComValueTextBlock"
-               Grid.Row="2"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="-" />
+        <TextBlock x:Name="StatusCardExplanationTextBlock"
+                   Grid.Row="1"
+                   Margin="0,6,0,14"
+                   Text="ドライバーとの状態通信を確認できません。"
+                   TextWrapping="Wrap" />
 
-    <TextBlock Grid.Row="3"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="Hardware" />
-    <TextBlock x:Name="HardwareValueTextBlock"
-               Grid.Row="3"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="-" />
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
 
+          <TextBlock Grid.Column="0"
+                     Margin="0,0,8,0"
+                     FontWeight="SemiBold"
+                     Text="Clients" />
+          <TextBlock x:Name="StatusCardClientsTextBlock"
+                     Grid.Column="1"
+                     Margin="0,0,28,0"
+                     Text="-" />
 
-    <TextBlock Grid.Row="4"
-               Grid.Column="0"
-               Margin="0,0,24,12"
-               Text="Motion" />
-    <TextBlock x:Name="PublicMotionTextBlock"
-               Grid.Row="4"
-               Grid.Column="1"
-               Margin="0,0,0,12"
-               Text="-" />
+          <TextBlock Grid.Column="2"
+                     Margin="0,0,8,0"
+                     FontWeight="SemiBold"
+                     Text="Motion" />
+          <TextBlock x:Name="StatusCardMotionTextBlock"
+                     Grid.Column="3"
+                     Text="-" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Expander x:Name="StatusDetailsExpander"
+              Grid.Row="1"
+              Grid.ColumnSpan="2"
+              Margin="0,0,0,4"
+              Header="詳細を表示"
+              IsExpanded="False">
+      <Grid Margin="0,10,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Grid.Column="0"
+                   Margin="0,0,24,12"
+                   Text="Driver" />
+        <TextBlock x:Name="DriverValueTextBlock"
+                   Grid.Row="0"
+                   Grid.Column="1"
+                   Margin="0,0,0,12"
+                   Text="Offline" />
+
+        <TextBlock Grid.Row="1"
+                   Grid.Column="0"
+                   Margin="0,0,24,12"
+                   Text="ASCOM Clients" />
+        <TextBlock x:Name="AscomClientsValueTextBlock"
+                   Grid.Row="1"
+                   Grid.Column="1"
+                   Margin="0,0,0,12"
+                   Text="-" />
+
+        <TextBlock Grid.Row="2"
+                   Grid.Column="0"
+                   Margin="0,0,24,12"
+                   Text="COM" />
+        <TextBlock x:Name="ComValueTextBlock"
+                   Grid.Row="2"
+                   Grid.Column="1"
+                   Margin="0,0,0,12"
+                   Text="-" />
+
+        <TextBlock Grid.Row="3"
+                   Grid.Column="0"
+                   Margin="0,0,24,12"
+                   Text="Hardware" />
+        <TextBlock x:Name="HardwareValueTextBlock"
+                   Grid.Row="3"
+                   Grid.Column="1"
+                   Margin="0,0,0,12"
+                   Text="-" />
+
+        <TextBlock Grid.Row="4"
+                   Grid.Column="0"
+                   Margin="0,0,24,12"
+                   Text="Motion" />
+        <TextBlock x:Name="PublicMotionTextBlock"
+                   Grid.Row="4"
+                   Grid.Column="1"
+                   Margin="0,0,0,12"
+                   Text="-" />
+
+        <TextBlock Grid.Row="5"
+                   Grid.Column="0"
+                   Margin="0,0,24,0"
+                   Text="通信" />
+        <TextBlock x:Name="CommunicationValueTextBlock"
+                   Grid.Row="5"
+                   Grid.Column="1"
+                   Text="-" />
+      </Grid>
+    </Expander>
 
     <TextBlock Grid.Row="5"
                Grid.Column="0"
@@ -88,6 +172,7 @@
             PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
             PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
             LostMouseCapture="OnFramingLostMouseCapture" />
+
     <StackPanel Grid.Row="6"
                 Grid.ColumnSpan="2"
                 Margin="0,20,0,0">

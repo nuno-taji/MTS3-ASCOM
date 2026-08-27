@@ -10,6 +10,7 @@ namespace ASCOM.LocalServer.Support
             int connectedAscomClientCount,
             string configuredComPort,
             bool cachedHardwareConnected,
+            bool? communicationSynchronized,
             SupportGotoState gotoState,
             SupportMoveAxisState moveAxisState,
             SupportFramingState framingState)
@@ -18,6 +19,7 @@ namespace ASCOM.LocalServer.Support
             ConnectedAscomClientCount = connectedAscomClientCount;
             ConfiguredComPort = configuredComPort;
             CachedHardwareConnected = cachedHardwareConnected;
+            CommunicationSynchronized = communicationSynchronized;
             GotoState = gotoState;
             MoveAxisState = moveAxisState;
             FramingState = framingState;
@@ -30,6 +32,8 @@ namespace ASCOM.LocalServer.Support
         internal string ConfiguredComPort { get; }
 
         internal bool CachedHardwareConnected { get; }
+
+        internal bool? CommunicationSynchronized { get; }
 
         internal SupportGotoState GotoState { get; }
 
@@ -50,6 +54,7 @@ namespace ASCOM.LocalServer.Support
                 state.ConnectedAscomClientCount,
                 state.ConfiguredComPort,
                 state.CachedHardwareConnected,
+                state.CommunicationSynchronized,
                 state.GotoState,
                 state.MoveAxisState,
                 state.FramingState);

@@ -1205,4 +1205,312 @@ public sealed class SerialTransportTests
             2000,
             serialPort.ReadTimeout);
     }
+
+    [Fact]
+    public void ResponseStreamSynchronizationFact_TracksUnsynchronizedStateAndPhysicalReconnect()
+    {
+        ISerialPortAdapter proxy =
+            System.Reflection.DispatchProxy.Create<
+                ISerialPortAdapter,
+                SynchronizationTestSerialPortProxy>();
+
+        var serialPort =
+            (SynchronizationTestSerialPortProxy)(object)proxy;
+
+        serialPort.QueueReadToFailure(
+            new TimeoutException());
+
+        serialPort.QueueReadToFailure(
+            new TimeoutException());
+
+        using var transport =
+            new SerialTransport(proxy);
+
+        transport.Connect();
+
+        Assert.True(
+            ReadResponseStreamSynchronizationFact(
+                transport));
+
+        Assert.Throws<TimeoutException>(
+            () =>
+                transport.SendAndReadTerminated(
+                    ":GR#"));
+
+        Assert.False(
+            ReadResponseStreamSynchronizationFact(
+                transport));
+
+        transport.Disconnect();
+        transport.Connect();
+
+        Assert.True(
+            ReadResponseStreamSynchronizationFact(
+                transport));
+    }
+
+    [Fact]
+    public void ResponseStreamSynchronizationChanged_NotifiesOnlyActualTransitions()
+    {
+        ISerialPortAdapter proxy =
+            System.Reflection.DispatchProxy.Create<
+                ISerialPortAdapter,
+                SynchronizationTestSerialPortProxy>();
+
+        var serialPort =
+            (SynchronizationTestSerialPortProxy)(object)proxy;
+
+        using var transport =
+            new SerialTransport(proxy);
+
+        transport.Connect();
+
+        var transitions =
+            new System.Collections.Generic.List<bool>();
+
+        System.Reflection.EventInfo eventInfo =
+            GetResponseStreamSynchronizationChangedEvent();
+
+        Action<bool> handler =
+            value => transitions.Add(value);
+
+        eventInfo.AddEventHandler(
+            transport,
+            handler);
+
+        serialPort.QueueWriteFailure(
+            new TimeoutException(
+                "first simulated write timeout"));
+
+        Assert.Throws<TimeoutException>(
+            () =>
+                transport.Send(
+                    ":Me#"));
+
+        Assert.Equal(
+            new[] { false },
+            transitions);
+
+        serialPort.QueueWriteFailure(
+            new TimeoutException(
+                "second simulated write timeout"));
+
+        Assert.Throws<TimeoutException>(
+            () =>
+                transport.Send(
+                    ":Q#"));
+
+        Assert.Equal(
+            new[] { false },
+            transitions);
+
+        transport.Disconnect();
+        transport.Connect();
+
+        Assert.Equal(
+            new[] { false, true },
+            transitions);
+    }
+
+    [Fact]
+    public void ResponseStreamSynchronizationChanged_SubscriberFailureDoesNotReplaceSerialFailure()
+    {
+        ISerialPortAdapter proxy =
+            System.Reflection.DispatchProxy.Create<
+                ISerialPortAdapter,
+                SynchronizationTestSerialPortProxy>();
+
+        var serialPort =
+            (SynchronizationTestSerialPortProxy)(object)proxy;
+
+        using var transport =
+            new SerialTransport(proxy);
+
+        transport.Connect();
+
+        System.Reflection.EventInfo eventInfo =
+            GetResponseStreamSynchronizationChangedEvent();
+
+        Action<bool> handler =
+            _ =>
+                throw new InvalidOperationException(
+                    "simulated status subscriber failure");
+
+        eventInfo.AddEventHandler(
+            transport,
+            handler);
+
+        serialPort.QueueWriteFailure(
+            new TimeoutException(
+                "simulated serial write timeout"));
+
+        TimeoutException exception =
+            Assert.Throws<TimeoutException>(
+                () =>
+                    transport.Send(
+                        ":Me#"));
+
+        Assert.Equal(
+            "simulated serial write timeout",
+            exception.Message);
+
+        Assert.False(
+            ReadResponseStreamSynchronizationFact(
+                transport));
+    }
+
+    private static bool
+        ReadResponseStreamSynchronizationFact(
+            SerialTransport transport)
+    {
+        System.Reflection.PropertyInfo? property =
+            typeof(SerialTransport).GetProperty(
+                "IsResponseStreamSynchronized",
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public);
+
+        Assert.NotNull(property);
+
+        Assert.Equal(
+            typeof(bool),
+            property.PropertyType);
+
+        Assert.True(
+            property.CanRead);
+
+        Assert.False(
+            property.CanWrite);
+
+        return
+            Assert.IsType<bool>(
+                property.GetValue(
+                    transport));
+    }
+
+    private static System.Reflection.EventInfo
+        GetResponseStreamSynchronizationChangedEvent()
+    {
+        System.Reflection.EventInfo? eventInfo =
+            typeof(SerialTransport).GetEvent(
+                "ResponseStreamSynchronizationChanged",
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.Public);
+
+        Assert.NotNull(eventInfo);
+
+        Assert.Equal(
+            typeof(Action<bool>),
+            eventInfo.EventHandlerType);
+
+        return eventInfo;
+    }
+
+    public class SynchronizationTestSerialPortProxy :
+        System.Reflection.DispatchProxy
+    {
+        private readonly
+            System.Collections.Generic.Queue<Exception>
+            writeFailures =
+                new System.Collections.Generic.Queue<Exception>();
+
+        private readonly
+            System.Collections.Generic.Queue<object>
+            readToResults =
+                new System.Collections.Generic.Queue<object>();
+
+        private bool isOpen;
+        private int readTimeout = 2000;
+
+        internal void QueueWriteFailure(
+            Exception exception)
+        {
+            writeFailures.Enqueue(
+                exception);
+        }
+
+        internal void QueueReadToFailure(
+            Exception exception)
+        {
+            readToResults.Enqueue(
+                exception);
+        }
+
+        protected override object? Invoke(
+            System.Reflection.MethodInfo? targetMethod,
+            object?[]? args)
+        {
+            if (targetMethod == null)
+            {
+                throw new ArgumentNullException(
+                    nameof(targetMethod));
+            }
+
+            switch (targetMethod.Name)
+            {
+                case "get_IsOpen":
+                    return isOpen;
+
+                case "Open":
+                    isOpen = true;
+                    return null;
+
+                case "Close":
+                    isOpen = false;
+                    return null;
+
+                case "DiscardInBuffer":
+                    return null;
+
+                case "get_ReadTimeout":
+                    return readTimeout;
+
+                case "set_ReadTimeout":
+                    if (args == null ||
+                        args.Length == 0 ||
+                        args[0] is not int timeout)
+                    {
+                        throw new InvalidOperationException(
+                            "Missing ReadTimeout value.");
+                    }
+
+                    readTimeout =
+                        timeout;
+
+                    return null;
+
+                case "Write":
+                    if (writeFailures.Count != 0)
+                    {
+                        throw
+                            writeFailures.Dequeue();
+                    }
+
+                    return null;
+
+                case "ReadTo":
+                    if (readToResults.Count == 0)
+                    {
+                        return "00:00:00";
+                    }
+
+                    object result =
+                        readToResults.Dequeue();
+
+                    if (result is Exception exception)
+                    {
+                        throw exception;
+                    }
+
+                    return result;
+
+                case "Dispose":
+                    return null;
+
+                default:
+                    throw new NotSupportedException(
+                        "Unexpected ISerialPortAdapter call: " +
+                        targetMethod.Name);
+            }
+        }
+    }
 }

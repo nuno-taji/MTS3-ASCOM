@@ -70,11 +70,33 @@ namespace ASCOM.LocalServer.Support
             SupportGotoState gotoState,
             SupportMoveAxisState moveAxisState,
             SupportFramingState framingState)
+            : this(
+                capturedUtc,
+                connectedAscomClientCount,
+                configuredComPort,
+                cachedHardwareConnected,
+                null,
+                gotoState,
+                moveAxisState,
+                framingState)
+        {
+        }
+
+        internal StatusSnapshot(
+            DateTime capturedUtc,
+            int connectedAscomClientCount,
+            string configuredComPort,
+            bool cachedHardwareConnected,
+            bool? communicationSynchronized,
+            SupportGotoState gotoState,
+            SupportMoveAxisState moveAxisState,
+            SupportFramingState framingState)
         {
             CapturedUtc = capturedUtc;
             ConnectedAscomClientCount = connectedAscomClientCount;
             ConfiguredComPort = configuredComPort;
             CachedHardwareConnected = cachedHardwareConnected;
+            CommunicationSynchronized = communicationSynchronized;
             GotoState = gotoState;
             MoveAxisState = moveAxisState;
             FramingState = framingState;
@@ -208,6 +230,8 @@ namespace ASCOM.LocalServer.Support
         internal string ConfiguredComPort { get; }
 
         internal bool CachedHardwareConnected { get; }
+
+        internal bool? CommunicationSynchronized { get; }
 
         internal SupportGotoState GotoState { get; }
 

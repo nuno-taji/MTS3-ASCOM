@@ -194,6 +194,7 @@ public static class StatusWireCodec
                     case "moveAxisState": fieldBit = 1 << 7; expectedType = "string"; break;
                     case "isCachedMotionActive": fieldBit = 1 << 8; expectedType = "boolean"; break;
                     case "publicMotion": fieldBit = 1 << 9; expectedType = "string"; break;
+                    case "communicationSynchronized": fieldBit = 1 << 10; expectedType = "boolean"; break;
                     default: continue;
                 }
 
@@ -204,15 +205,19 @@ public static class StatusWireCodec
                 }
 
                 seenFields |= fieldBit;
+                bool allowsNull =
+                    fieldName == "configuredComPort" ||
+                    fieldName == "communicationSynchronized";
+
                 bool typeMatches =
                     string.Equals(jsonType, expectedType, StringComparison.Ordinal) ||
-                    (fieldName == "configuredComPort" &&
+                    (allowsNull &&
                      string.Equals(jsonType, "null", StringComparison.Ordinal));
 
                 if (!typeMatches)
                 {
-                    string requiredType = fieldName == "configuredComPort"
-                        ? "a JSON string or null"
+                    string requiredType = allowsNull
+                        ? $"a JSON {expectedType} or null"
                         : $"a JSON {expectedType}";
                     throw new InvalidDataException(
                         $"The status field '{fieldName}' must be {requiredType}.");

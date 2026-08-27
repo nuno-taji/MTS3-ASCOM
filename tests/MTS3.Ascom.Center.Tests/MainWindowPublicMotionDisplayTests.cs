@@ -46,22 +46,6 @@ namespace MTS3.Ascom.Center.Tests
                     .Elements(presentation + "RowDefinition")
                     .Count());
 
-            XElement motionLabel =
-                grid
-                    .Elements(presentation + "TextBlock")
-                    .SingleOrDefault(
-                        element =>
-                            string.Equals(
-                                (string)element.Attribute("Text"),
-                                "Motion",
-                                StringComparison.Ordinal));
-
-            Assert.NotNull(motionLabel);
-
-            Assert.Equal(
-                "4",
-                (string)motionLabel.Attribute("Grid.Row"));
-
             XElement motionValue =
                 grid
                     .Descendants()
@@ -82,6 +66,27 @@ namespace MTS3.Ascom.Center.Tests
             Assert.Equal(
                 "-",
                 (string)motionValue.Attribute("Text"));
+
+            XElement motionGrid =
+                motionValue.Parent;
+
+            Assert.NotNull(motionGrid);
+
+            XElement motionLabel =
+                motionGrid
+                    .Elements(presentation + "TextBlock")
+                    .SingleOrDefault(
+                        element =>
+                            string.Equals(
+                                (string)element.Attribute("Text"),
+                                "Motion",
+                                StringComparison.Ordinal));
+
+            Assert.NotNull(motionLabel);
+
+            Assert.Equal(
+                "4",
+                (string)motionLabel.Attribute("Grid.Row"));
 
             XElement framingButton =
                 grid

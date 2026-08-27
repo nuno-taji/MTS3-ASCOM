@@ -29,7 +29,8 @@ namespace ASCOM.LocalServer.Support
                 MapGotoState(snapshot.GotoState),
                 MapMoveAxisState(snapshot.MoveAxisState),
                 snapshot.IsCachedMotionActive,
-                MapPublicMotion(snapshot.PublicMotion));
+                MapPublicMotion(snapshot.PublicMotion),
+                snapshot.CommunicationSynchronized);
         }
 
         private static string MapGotoState(

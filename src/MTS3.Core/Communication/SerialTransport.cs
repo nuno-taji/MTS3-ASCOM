@@ -47,9 +47,24 @@ public sealed class SerialTransport : IMountTransport
             }
         }
     }
+    public bool IsResponseStreamSynchronized
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _responseStreamSynchronized;
+            }
+        }
+    }
+
+    public event Action<bool>? ResponseStreamSynchronizationChanged;
 
     public void Connect()
     {
+        using var synchronizationChange =
+            new ResponseStreamSynchronizationChange(this);
+
         lock (_syncRoot)
         {
             ThrowIfDisposed();
@@ -61,7 +76,7 @@ public sealed class SerialTransport : IMountTransport
 
             _serialPort.Open();
             _serialPort.DiscardInBuffer();
-            _responseStreamSynchronized = true;
+            synchronizationChange.Set(true);
         }
     }
 
@@ -82,6 +97,9 @@ public sealed class SerialTransport : IMountTransport
     {
         ValidateCommand(command);
 
+        using var synchronizationChange =
+            new ResponseStreamSynchronizationChange(this);
+
         lock (_syncRoot)
         {
             ThrowIfDisposed();
@@ -96,7 +114,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (TimeoutException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "TX timeout. " +
@@ -115,6 +133,9 @@ public sealed class SerialTransport : IMountTransport
     {
         ValidateCommand(command);
 
+        using var synchronizationChange =
+            new ResponseStreamSynchronizationChange(this);
+
         lock (_syncRoot)
         {
             ThrowIfDisposed();
@@ -127,7 +148,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (TimeoutException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "TX timeout. " +
@@ -177,7 +198,7 @@ public sealed class SerialTransport : IMountTransport
                     }
                     catch (TimeoutException)
                     {
-                        _responseStreamSynchronized = false;
+                        synchronizationChange.Set(false);
 
                         TraceMessage(
                             "RX recovery timeout. " +
@@ -189,7 +210,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (System.IO.IOException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "RX failed with an I/O error. " +
@@ -209,6 +230,9 @@ public sealed class SerialTransport : IMountTransport
     {
         ValidateCommand(command);
 
+        using var synchronizationChange =
+            new ResponseStreamSynchronizationChange(this);
+
         lock (_syncRoot)
         {
             ThrowIfDisposed();
@@ -221,7 +245,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (TimeoutException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "TX timeout. " +
@@ -275,7 +299,7 @@ public sealed class SerialTransport : IMountTransport
                     }
                     catch (TimeoutException)
                     {
-                        _responseStreamSynchronized = false;
+                        synchronizationChange.Set(false);
 
                         TraceMessage(
                             "RX recovery timeout. " +
@@ -287,7 +311,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (System.IO.IOException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "RX failed with an I/O error. " +
@@ -309,6 +333,9 @@ public sealed class SerialTransport : IMountTransport
     {
         ValidateCommand(command);
 
+        using var synchronizationChange =
+            new ResponseStreamSynchronizationChange(this);
+
         lock (_syncRoot)
         {
             ThrowIfDisposed();
@@ -321,7 +348,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (TimeoutException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "TX timeout. " +
@@ -370,7 +397,7 @@ public sealed class SerialTransport : IMountTransport
                     }
                     catch (TimeoutException)
                     {
-                        _responseStreamSynchronized = false;
+                        synchronizationChange.Set(false);
 
                         TraceMessage(
                             "RX recovery timeout. " +
@@ -441,7 +468,7 @@ public sealed class SerialTransport : IMountTransport
                         // The first character is a valid GOTO result,
                         // but an unfinished remainder may still arrive
                         // and contaminate the next command response.
-                        _responseStreamSynchronized = false;
+                        synchronizationChange.Set(false);
 
                         TraceMessage(
                             "RX remainder recovery timeout. " +
@@ -466,7 +493,7 @@ public sealed class SerialTransport : IMountTransport
             }
             catch (System.IO.IOException)
             {
-                _responseStreamSynchronized = false;
+                synchronizationChange.Set(false);
 
                 TraceMessage(
                     "RX failed with an I/O error. " +
@@ -510,6 +537,80 @@ public sealed class SerialTransport : IMountTransport
         }
     }
 
+    private void NotifyResponseStreamSynchronizationChangedSafely(
+        bool synchronized)
+    {
+        Action<bool>? handlers =
+            ResponseStreamSynchronizationChanged;
+
+        if (handlers == null)
+        {
+            return;
+        }
+
+        foreach (Action<bool> handler in handlers.GetInvocationList())
+        {
+            try
+            {
+                handler(synchronized);
+            }
+            catch
+            {
+                // Status observers must never escape into serial control.
+            }
+        }
+    }
+
+    private sealed class ResponseStreamSynchronizationChange :
+        IDisposable
+    {
+        private readonly SerialTransport owner;
+        private bool? changedValue;
+        private bool disposed;
+
+        internal ResponseStreamSynchronizationChange(
+            SerialTransport owner)
+        {
+            this.owner =
+                owner ??
+                throw new ArgumentNullException(nameof(owner));
+        }
+
+        internal void Set(
+            bool synchronized)
+        {
+            if (owner._responseStreamSynchronized ==
+                synchronized)
+            {
+                return;
+            }
+
+            owner._responseStreamSynchronized =
+                synchronized;
+
+            changedValue =
+                synchronized;
+        }
+
+        public void Dispose()
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            disposed =
+                true;
+
+            if (!changedValue.HasValue)
+            {
+                return;
+            }
+
+            owner.NotifyResponseStreamSynchronizationChangedSafely(
+                changedValue.Value);
+        }
+    }
     private void TraceMessage(string message)
     {
         if (_traceMessage == null)

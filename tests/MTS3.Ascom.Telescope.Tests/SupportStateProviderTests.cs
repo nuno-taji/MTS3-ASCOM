@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using MTS3.Ascom.Telescope.Tests.Infrastructure;
+using MTS3.Core.Communication;
 using MTS3.Core.Protocol;
 using MTS3.Core.Safety;
 using Xunit;
@@ -183,6 +184,126 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
+        public void CaptureStatus_PropagatesPassiveCommunicationSynchronizationWithoutSerialIo()
+        {
+            using (var context = new SupportTestContext())
+            {
+                PropertyInfo? communicationProperty =
+                    context.Reflection.StatusSnapshotType.GetProperty(
+                        "CommunicationSynchronized",
+                        BindingFlags.Instance |
+                        BindingFlags.Public |
+                        BindingFlags.NonPublic);
+
+                Assert.NotNull(
+                    communicationProperty);
+
+                Assert.Equal(
+                    typeof(bool?),
+                    communicationProperty!.PropertyType);
+
+                int objectCountBefore =
+                    context.Reflection.ReadServerObjectCount();
+
+                // No physical hardware connection means that communication
+                // synchronization has no authoritative current value.
+                context.Scope.SetFakeConnectedState(false);
+
+                object disconnectedSnapshot =
+                    context.Reflection.CaptureSupportStatus();
+
+                Assert.Null(
+                    communicationProperty.GetValue(
+                        disconnectedSnapshot));
+
+                var serialPort =
+                    new CommunicationTestSerialPortAdapter();
+
+                var serialTransport =
+                    new SerialTransport(
+                        serialPort);
+
+                try
+                {
+                    context.Scope.WriteHardwareField(
+                        "transport",
+                        serialTransport);
+
+                    context.Scope.SetFakeConnectedState(true);
+
+                    object synchronizedSnapshot =
+                        context.Reflection.CaptureSupportStatus();
+
+                    Assert.Equal(
+                        true,
+                        (bool?)communicationProperty.GetValue(
+                            synchronizedSnapshot));
+
+                    FieldInfo? synchronizationField =
+                        typeof(SerialTransport).GetField(
+                            "_responseStreamSynchronized",
+                            BindingFlags.Instance |
+                            BindingFlags.NonPublic);
+
+                    Assert.NotNull(
+                        synchronizationField);
+
+                    synchronizationField!.SetValue(
+                        serialTransport,
+                        false);
+
+                    object unsynchronizedSnapshot =
+                        context.Reflection.CaptureSupportStatus();
+
+                    Assert.Equal(
+                        false,
+                        (bool?)communicationProperty.GetValue(
+                            unsynchronizedSnapshot));
+
+                    // Connected state without the authoritative transport
+                    // must remain unknown rather than being guessed.
+                    context.Scope.WriteHardwareField(
+                        "transport",
+                        null);
+
+                    object unavailableSnapshot =
+                        context.Reflection.CaptureSupportStatus();
+
+                    Assert.Null(
+                        communicationProperty.GetValue(
+                            unavailableSnapshot));
+
+                    // Status capture is passive. It must not call the
+                    // serial-port adapter at all.
+                    Assert.Equal(
+                        0,
+                        serialPort.InvocationCount);
+
+                    Assert.Empty(
+                        context.Fake.Commands);
+
+                    Assert.Empty(
+                        context.Fake.Operations);
+
+                    Assert.Equal(
+                        0,
+                        context.Fake.IsConnectedReadCount);
+
+                    Assert.Equal(
+                        objectCountBefore,
+                        context.Reflection.ReadServerObjectCount());
+                }
+                finally
+                {
+                    context.Scope.WriteHardwareField(
+                        "transport",
+                        null);
+
+                    serialTransport.Dispose();
+                }
+            }
+        }
+        [Fact]
         public void RepeatedCaptureStatus_HasNoSideEffects()
         {
             using (var context = new SupportTestContext())
@@ -284,7 +405,7 @@ namespace MTS3.Ascom.Telescope.Tests
                 BindingFlags.Public |
                 BindingFlags.NonPublic);
 
-            Assert.Equal(9, properties.Length);
+            Assert.Equal(10, properties.Length);
             Assert.All(
                 properties,
                 property => Assert.Null(property.GetSetMethod(true)));
@@ -370,6 +491,87 @@ namespace MTS3.Ascom.Telescope.Tests
                 context.Reflection.ReadServerObjectCount());
         }
 
+        private sealed class CommunicationTestSerialPortAdapter :
+            ISerialPortAdapter
+        {
+            internal int InvocationCount { get; private set; }
+
+            public bool IsOpen
+            {
+                get
+                {
+                    InvocationCount++;
+                    return false;
+                }
+            }
+
+            public int ReadTimeout
+            {
+                get
+                {
+                    throw UnexpectedAccess(
+                        nameof(ReadTimeout));
+                }
+
+                set
+                {
+                    throw UnexpectedAccess(
+                        nameof(ReadTimeout));
+                }
+            }
+
+            public void Open()
+            {
+                throw UnexpectedAccess(
+                    nameof(Open));
+            }
+
+            public void Close()
+            {
+                throw UnexpectedAccess(
+                    nameof(Close));
+            }
+
+            public void Write(string text)
+            {
+                throw UnexpectedAccess(
+                    nameof(Write));
+            }
+
+            public string ReadTo(string value)
+            {
+                throw UnexpectedAccess(
+                    nameof(ReadTo));
+            }
+
+            public int ReadChar()
+            {
+                throw UnexpectedAccess(
+                    nameof(ReadChar));
+            }
+
+            public void DiscardInBuffer()
+            {
+                throw UnexpectedAccess(
+                    nameof(DiscardInBuffer));
+            }
+
+            public void Dispose()
+            {
+                // Disposal is cleanup, not status capture I/O.
+            }
+
+            private InvalidOperationException UnexpectedAccess(
+                string memberName)
+            {
+                InvocationCount++;
+
+                return new InvalidOperationException(
+                    "Support status capture must not access " +
+                    "the serial-port adapter. Unexpected call: " +
+                    memberName);
+            }
+        }
         private sealed class SupportTestContext : IDisposable
         {
             internal SupportTestContext()
