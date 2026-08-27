@@ -35,8 +35,13 @@ Name: "{commoncf}\ASCOM\Uninstall\Telescope\MtsMTS3Telescope"
 Source: "..\src\MTS3.Ascom.Telescope\bin\Release\ASCOM.MtsMTS3Telescope.exe"; DestDir: "{app}"
 Source: "..\src\MTS3.Ascom.Telescope\bin\Release\ASCOM.MtsMTS3Telescope.exe.config"; DestDir: "{app}"
 Source: "..\src\MTS3.Ascom.Telescope\bin\Release\MTS3.Core.dll"; DestDir: "{app}"
+Source: "..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe"; DestDir: "{app}"
+Source: "..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe.config"; DestDir: "{app}"
 Source: "..\src\MTS3.Ascom.Telescope\ReadMe.htm"; DestDir: "{app}"; Flags: isreadme
 Source: "..\LICENSE"; DestDir: "{app}"
+[Icons]
+Name: "{autoprograms}\MTS3-ASCOM\MTS3-ASCOM Center"; Filename: "{app}\MTS3.Ascom.Center.exe"
+
 [Run]
 
 ; Only for .NET local-server drivers

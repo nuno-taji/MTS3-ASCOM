@@ -1,0 +1,182 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace MTS3.Ascom.Center.Tests
+{
+    public sealed class InstallerIntegrationTests
+    {
+        [Fact]
+        public void Installer_PackagesCenterWithoutChangingDriverLifecycle()
+        {
+            string installer =
+                File.ReadAllText(
+                    FindInstallerPath());
+
+            Assert.Contains(
+                @"AppID={{8ae0088d-01e0-4202-8991-7ae9a1afa357}",
+                installer);
+
+            Assert.Contains(
+                "AppName=MTS3-ASCOM Telescope Driver",
+                installer);
+
+            Assert.Contains(
+                "AppVerName=MTS3-ASCOM Telescope Driver 1.0.0",
+                installer);
+
+            Assert.Contains(
+                "AppVersion=1.0.0",
+                installer);
+
+            Assert.Contains(
+                "DisableProgramGroupPage=yes",
+                installer);
+
+            Assert.Contains(
+                @"Source: ""..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe""; DestDir: ""{app}""",
+                installer);
+
+            Assert.Contains(
+                @"Source: ""..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe.config""; DestDir: ""{app}""",
+                installer);
+
+            Assert.Equal(
+                1,
+                CountOccurrences(
+                    installer,
+                    @"Source: ""..\src\MTS3.Ascom.Telescope\bin\Release\MTS3.Core.dll""; DestDir: ""{app}"""));
+
+            Assert.DoesNotContain(
+                "System.IO.Ports.dll",
+                installer);
+
+            Assert.Contains(
+                "[Icons]",
+                installer);
+
+            Assert.Contains(
+                @"Name: ""{autoprograms}\MTS3-ASCOM\MTS3-ASCOM Center""; Filename: ""{app}\MTS3.Ascom.Center.exe""",
+                installer);
+
+            Assert.DoesNotContain(
+                "{commondesktop}",
+                installer);
+
+            Assert.DoesNotContain(
+                "{userdesktop}",
+                installer);
+
+            Assert.DoesNotContain(
+                "{autodesktop}",
+                installer);
+
+            string runSection =
+                GetSection(
+                    installer,
+                    "[Run]");
+
+            Assert.Contains(
+                @"/register",
+                runSection);
+
+            Assert.DoesNotContain(
+                "MTS3.Ascom.Center.exe",
+                runSection);
+
+            string uninstallRunSection =
+                GetSection(
+                    installer,
+                    "[UninstallRun]");
+
+            Assert.Contains(
+                @"/unregister",
+                uninstallRunSection);
+
+            Assert.DoesNotContain(
+                "MTS3.Ascom.Center.exe",
+                uninstallRunSection);
+        }
+
+        private static string FindInstallerPath()
+        {
+            DirectoryInfo? current =
+                new DirectoryInfo(
+                    AppContext.BaseDirectory);
+
+            while (current != null)
+            {
+                string candidate =
+                    Path.Combine(
+                        current.FullName,
+                        "installer",
+                        "MTS3-ASCOM.iss");
+
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                current = current.Parent;
+            }
+
+            throw new FileNotFoundException(
+                "Could not locate installer\\MTS3-ASCOM.iss from the test output directory.");
+        }
+
+        private static int CountOccurrences(
+            string text,
+            string value)
+        {
+            int count = 0;
+            int offset = 0;
+
+            while (true)
+            {
+                int found =
+                    text.IndexOf(
+                        value,
+                        offset,
+                        StringComparison.Ordinal);
+
+                if (found < 0)
+                {
+                    return count;
+                }
+
+                count++;
+                offset = found + value.Length;
+            }
+        }
+
+        private static string GetSection(
+            string text,
+            string sectionName)
+        {
+            int start =
+                text.IndexOf(
+                    sectionName,
+                    StringComparison.Ordinal);
+
+            if (start < 0)
+            {
+                return string.Empty;
+            }
+
+            int next =
+                text.IndexOf(
+                    Environment.NewLine + "[",
+                    start + sectionName.Length,
+                    StringComparison.Ordinal);
+
+            if (next < 0)
+            {
+                return text.Substring(start);
+            }
+
+            return text.Substring(
+                start,
+                next - start);
+        }
+    }
+}
