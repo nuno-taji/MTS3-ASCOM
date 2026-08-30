@@ -7,6 +7,53 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Themes/Light.xaml" />
       </ResourceDictionary.MergedDictionaries>
+
+      <Style x:Key="CenterButtonStyle"
+             TargetType="Button">
+        <Setter Property="Background"
+                Value="{DynamicResource CenterButtonBackgroundBrush}" />
+        <Setter Property="Foreground"
+                Value="{DynamicResource CenterTextPrimaryBrush}" />
+        <Setter Property="BorderBrush"
+                Value="{DynamicResource CenterBorderBrush}" />
+        <Setter Property="BorderThickness"
+                Value="1" />
+        <Setter Property="Padding"
+                Value="12,4" />
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver"
+                   Value="True">
+            <Setter Property="Background"
+                    Value="{DynamicResource CenterButtonHoverBrush}" />
+          </Trigger>
+          <Trigger Property="IsPressed"
+                   Value="True">
+            <Setter Property="Background"
+                    Value="{DynamicResource CenterButtonPressedBrush}" />
+          </Trigger>
+          <Trigger Property="IsEnabled"
+                   Value="False">
+            <Setter Property="Opacity"
+                    Value="0.55" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+
+      <Style x:Key="CenterReadOnlyTextBoxStyle"
+             TargetType="TextBox">
+        <Setter Property="Background"
+                Value="{DynamicResource CenterSurfaceAltBrush}" />
+        <Setter Property="Foreground"
+                Value="{DynamicResource CenterTextPrimaryBrush}" />
+        <Setter Property="BorderBrush"
+                Value="{DynamicResource CenterBorderBrush}" />
+        <Setter Property="BorderThickness"
+                Value="1" />
+        <Setter Property="Padding"
+                Value="8" />
+        <Setter Property="CaretBrush"
+                Value="{DynamicResource CenterTextPrimaryBrush}" />
+      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

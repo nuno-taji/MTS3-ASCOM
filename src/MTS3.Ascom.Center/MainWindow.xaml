@@ -4,7 +4,9 @@
         Title="MTS3-ASCOM Center"
         Width="800"
         Height="520"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource CenterWindowBackgroundBrush}"
+        Foreground="{DynamicResource CenterTextPrimaryBrush}">
   <Grid Margin="32"
         VerticalAlignment="Center">
     <Grid.ColumnDefinitions>
@@ -21,11 +23,13 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <Border Grid.Row="0"
+    <Border x:Name="StatusCardBorder"
+            Grid.Row="0"
             Grid.ColumnSpan="2"
             Margin="0,0,0,12"
             Padding="16"
-            BorderBrush="Gray"
+            Background="{DynamicResource CenterSurfaceBrush}"
+            BorderBrush="{DynamicResource CenterBorderBrush}"
             BorderThickness="1"
             CornerRadius="4">
       <Grid>
@@ -162,6 +166,7 @@
                VerticalAlignment="Center"
                Text="Framing" />
     <Button x:Name="FramingPositiveButton"
+            Style="{DynamicResource CenterButtonStyle}"
             Grid.Row="5"
             Grid.Column="1"
             Margin="0,16,0,0"
@@ -181,6 +186,7 @@
                    FontWeight="SemiBold"
                    Text="Diagnostics" />
         <Button x:Name="RapUpRefreshButton"
+                Style="{DynamicResource CenterButtonStyle}"
                 Margin="16,0,0,0"
                 Padding="12,4"
                 Content="Refresh"
@@ -188,6 +194,7 @@
       </StackPanel>
 
       <TextBox x:Name="RapUpResultTextBox"
+               Style="{DynamicResource CenterReadOnlyTextBoxStyle}"
                Height="160"
                Margin="0,10,0,0"
                Padding="8"
