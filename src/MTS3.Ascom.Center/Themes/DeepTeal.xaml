@@ -1,0 +1,21 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <SolidColorBrush x:Key="CenterWindowBackgroundBrush" Color="#FF0B1B1D" />
+  <SolidColorBrush x:Key="CenterSurfaceBrush" Color="#FF123033" />
+  <SolidColorBrush x:Key="CenterSurfaceAltBrush" Color="#FF173A3D" />
+  <SolidColorBrush x:Key="CenterBorderBrush" Color="#FF2B5558" />
+  <SolidColorBrush x:Key="CenterTextPrimaryBrush" Color="#FFE3F0F0" />
+  <SolidColorBrush x:Key="CenterTextSecondaryBrush" Color="#FFA2BDBE" />
+  <SolidColorBrush x:Key="CenterAccentBrush" Color="#FF4EB8B5" />
+
+  <SolidColorBrush x:Key="CenterButtonBackgroundBrush" Color="#FF173F42" />
+  <SolidColorBrush x:Key="CenterButtonHoverBrush" Color="#FF1E5054" />
+  <SolidColorBrush x:Key="CenterButtonPressedBrush" Color="#FF255F63" />
+
+  <SolidColorBrush x:Key="CenterStatusNormalBrush" Color="#FF70BC9A" />
+  <SolidColorBrush x:Key="CenterStatusWarningBrush" Color="#FFD7A759" />
+  <SolidColorBrush x:Key="CenterStatusErrorBrush" Color="#FFE27672" />
+
+</ResourceDictionary>
