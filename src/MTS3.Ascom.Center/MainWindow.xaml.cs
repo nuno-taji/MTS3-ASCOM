@@ -846,6 +846,7 @@ namespace MTS3.Ascom.Center
                 message == null)
             {
                 StatusCardClientsTextBlock.Text = "-";
+                StatusCardCommunicationTextBlock.Text = "-";
                 StatusCardMotionTextBlock.Text = "-";
                 CommunicationValueTextBlock.Text = "-";
                 return;
@@ -858,9 +859,15 @@ namespace MTS3.Ascom.Center
             StatusCardMotionTextBlock.Text =
                 FormatPublicMotion(message.PublicMotion);
 
-            CommunicationValueTextBlock.Text =
+            string communicationStatus =
                 FormatCommunicationStatus(
                     message.CommunicationSynchronized);
+
+            StatusCardCommunicationTextBlock.Text =
+                communicationStatus;
+
+            CommunicationValueTextBlock.Text =
+                communicationStatus;
         }
 
         private static string FormatCommunicationStatus(

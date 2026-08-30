@@ -2,8 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MTS3-ASCOM Center"
-        Width="800"
-        Height="520"
+        Width="430"
+        Height="720"
+        MinWidth="400"
+        MinHeight="560"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource CenterWindowBackgroundBrush}"
         Foreground="{DynamicResource CenterTextPrimaryBrush}">
@@ -11,256 +13,403 @@
                 HorizontalScrollBarVisibility="Disabled"
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Top">
-    <Grid Margin="32"
+    <Grid Margin="18"
           VerticalAlignment="Top">
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="Auto" />
-      <ColumnDefinition Width="*" />
-    </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
 
-    <Border x:Name="StatusCardBorder"
-            Grid.Row="0"
-            Grid.ColumnSpan="2"
-            Margin="0,0,0,12"
-            Padding="16"
-            Background="{DynamicResource CenterSurfaceBrush}"
-            BorderBrush="{DynamicResource CenterBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="4">
-      <Grid>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+      <Border x:Name="StatusCardBorder"
+              Grid.Row="0"
+              Margin="0,0,0,12"
+              Padding="12"
+              Background="{DynamicResource CenterSurfaceBrush}"
+              BorderBrush="{DynamicResource CenterBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="8">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
 
-        <TextBlock x:Name="StatusCardSeverityTextBlock"
-                   Grid.Row="0"
-                   FontSize="28"
-                   FontWeight="SemiBold"
-                   Text="注意" />
+          <Border x:Name="StatusBannerBorder"
+                  Grid.Row="0"
+                  Padding="14,12"
+                  Background="{DynamicResource CenterSurfaceAltBrush}"
+                  BorderBrush="{DynamicResource CenterBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6">
+            <StackPanel>
+              <TextBlock x:Name="StatusCardSeverityTextBlock"
+                         FontSize="28"
+                         FontWeight="SemiBold"
+                         Text="注意" />
 
-        <TextBlock x:Name="StatusCardExplanationTextBlock"
-                   Grid.Row="1"
-                   Margin="0,6,0,14"
-                   Text="ドライバーとの状態通信を確認できません。"
-                   TextWrapping="Wrap" />
+              <TextBlock x:Name="StatusCardExplanationTextBlock"
+                         Margin="0,5,0,0"
+                         Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                         Text="ドライバーとの状態通信を確認できません。"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
 
-        <Grid Grid.Row="2">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
+          <Grid x:Name="StatusSummaryGrid"
+                Grid.Row="1"
+                Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-          <TextBlock Grid.Column="0"
-                     Margin="0,0,8,0"
-                     FontWeight="SemiBold"
-                     Text="Clients" />
-          <TextBlock x:Name="StatusCardClientsTextBlock"
-                     Grid.Column="1"
-                     Margin="0,0,28,0"
-                     Text="-" />
+            <Border x:Name="ClientsSummaryCardBorder"
+                    Grid.Column="0"
+                    Margin="0,0,4,0"
+                    Padding="9,8"
+                    Background="{DynamicResource CenterSurfaceAltBrush}"
+                    BorderBrush="{DynamicResource CenterBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="5">
+              <StackPanel>
+                <TextBlock FontSize="11"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Clients" />
 
-          <TextBlock Grid.Column="2"
-                     Margin="0,0,8,0"
-                     FontWeight="SemiBold"
-                     Text="Motion" />
-          <TextBlock x:Name="StatusCardMotionTextBlock"
-                     Grid.Column="3"
-                     Text="-" />
+                <TextBlock x:Name="StatusCardClientsTextBlock"
+                           Margin="0,4,0,0"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Text="-" />
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="CommunicationSummaryCardBorder"
+                    Grid.Column="1"
+                    Margin="2,0"
+                    Padding="9,8"
+                    Background="{DynamicResource CenterSurfaceAltBrush}"
+                    BorderBrush="{DynamicResource CenterBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="5">
+              <StackPanel>
+                <TextBlock FontSize="11"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Communication" />
+
+                <TextBlock x:Name="StatusCardCommunicationTextBlock"
+                           Margin="0,4,0,0"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Text="-" />
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="MotionSummaryCardBorder"
+                    Grid.Column="2"
+                    Margin="4,0,0,0"
+                    Padding="9,8"
+                    Background="{DynamicResource CenterSurfaceAltBrush}"
+                    BorderBrush="{DynamicResource CenterBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="5">
+              <StackPanel>
+                <TextBlock FontSize="11"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Motion" />
+
+                <TextBlock x:Name="StatusCardMotionTextBlock"
+                           Margin="0,4,0,0"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           Text="-" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Expander x:Name="StatusDetailsExpander"
+                    Grid.Row="2"
+                    Margin="0,12,0,0"
+                    Foreground="{DynamicResource CenterTextPrimaryBrush}"
+                    Header="詳細を表示"
+                    IsExpanded="False">
+            <Border Margin="0,8,0,0"
+                    Padding="10"
+                    Background="{DynamicResource CenterSurfaceAltBrush}"
+                    BorderBrush="{DynamicResource CenterBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="5">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0"
+                           Grid.Column="0"
+                           Margin="0,0,18,9"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Driver Online" />
+
+                <TextBlock x:Name="DriverValueTextBlock"
+                           Grid.Row="0"
+                           Grid.Column="1"
+                           Margin="0,0,0,9"
+                           Text="Offline" />
+
+                <TextBlock Grid.Row="1"
+                           Grid.Column="0"
+                           Margin="0,0,18,9"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="MTS-3 Connected" />
+
+                <TextBlock x:Name="HardwareValueTextBlock"
+                           Grid.Row="1"
+                           Grid.Column="1"
+                           Margin="0,0,0,9"
+                           Text="-" />
+
+                <TextBlock Grid.Row="2"
+                           Grid.Column="0"
+                           Margin="0,0,18,9"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="COM Port" />
+
+                <TextBlock x:Name="ComValueTextBlock"
+                           Grid.Row="2"
+                           Grid.Column="1"
+                           Margin="0,0,0,9"
+                           Text="-" />
+
+                <TextBlock Grid.Row="3"
+                           Grid.Column="0"
+                           Margin="0,0,18,9"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Communication Normal" />
+
+                <TextBlock x:Name="CommunicationValueTextBlock"
+                           Grid.Row="3"
+                           Grid.Column="1"
+                           Margin="0,0,0,9"
+                           Text="-" />
+
+                <TextBlock Grid.Row="4"
+                           Grid.Column="0"
+                           Margin="0,0,18,9"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Clients" />
+
+                <TextBlock x:Name="AscomClientsValueTextBlock"
+                           Grid.Row="4"
+                           Grid.Column="1"
+                           Margin="0,0,0,9"
+                           Text="-" />
+
+                <TextBlock Grid.Row="5"
+                           Grid.Column="0"
+                           Margin="0,0,18,0"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Motion" />
+
+                <TextBlock x:Name="PublicMotionTextBlock"
+                           Grid.Row="5"
+                           Grid.Column="1"
+                           Text="-" />
+              </Grid>
+            </Border>
+          </Expander>
         </Grid>
-      </Grid>
-    </Border>
+      </Border>
 
-    <Expander x:Name="StatusDetailsExpander"
-              Foreground="{DynamicResource CenterTextPrimaryBrush}"
+      <Border x:Name="FramingCardBorder"
               Grid.Row="1"
-              Grid.ColumnSpan="2"
-              Margin="0,0,0,4"
-              Header="詳細を表示"
-              IsExpanded="False">
-      <Grid Margin="0,10,0,0">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+              Margin="0,0,0,12"
+              Padding="12"
+              Background="{DynamicResource CenterSurfaceBrush}"
+              BorderBrush="{DynamicResource CenterBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="8">
+        <StackPanel>
+          <TextBlock FontSize="16"
+                     FontWeight="SemiBold"
+                     Text="Framing" />
 
-        <TextBlock Grid.Row="0"
-                   Grid.Column="0"
-                   Margin="0,0,24,12"
-                   Text="Driver" />
-        <TextBlock x:Name="DriverValueTextBlock"
-                   Grid.Row="0"
-                   Grid.Column="1"
-                   Margin="0,0,0,12"
-                   Text="Offline" />
+          <TextBlock Margin="0,3,0,0"
+                     Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                     Text="フレーミングコントロール" />
 
-        <TextBlock Grid.Row="1"
-                   Grid.Column="0"
-                   Margin="0,0,24,12"
-                   Text="ASCOM Clients" />
-        <TextBlock x:Name="AscomClientsValueTextBlock"
-                   Grid.Row="1"
-                   Grid.Column="1"
-                   Margin="0,0,0,12"
-                   Text="-" />
+          <Border x:Name="FramingControlSurfaceBorder"
+                  Margin="0,10,0,0"
+                  Padding="12"
+                  Background="{DynamicResource CenterSurfaceAltBrush}"
+                  BorderBrush="{DynamicResource CenterBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="6">
+            <StackPanel>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-        <TextBlock Grid.Row="2"
-                   Grid.Column="0"
-                   Margin="0,0,24,12"
-                   Text="COM" />
-        <TextBlock x:Name="ComValueTextBlock"
-                   Grid.Row="2"
-                   Grid.Column="1"
-                   Margin="0,0,0,12"
-                   Text="-" />
+                <StackPanel Grid.Column="0">
+                  <TextBlock FontWeight="SemiBold"
+                             Text="Primary Axis" />
 
-        <TextBlock Grid.Row="3"
-                   Grid.Column="0"
-                   Margin="0,0,24,12"
-                   Text="Hardware" />
-        <TextBlock x:Name="HardwareValueTextBlock"
-                   Grid.Row="3"
-                   Grid.Column="1"
-                   Margin="0,0,0,12"
-                   Text="-" />
+                  <TextBlock Margin="0,3,0,0"
+                             FontSize="11"
+                             Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                             Text="現在の実機検証済み操作" />
+                </StackPanel>
 
-        <TextBlock Grid.Row="4"
-                   Grid.Column="0"
-                   Margin="0,0,24,12"
-                   Text="Motion" />
-        <TextBlock x:Name="PublicMotionTextBlock"
-                   Grid.Row="4"
-                   Grid.Column="1"
-                   Margin="0,0,0,12"
-                   Text="-" />
+                <Border Grid.Column="1"
+                        Padding="8,3"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource CenterButtonBackgroundBrush}"
+                        BorderBrush="{DynamicResource CenterBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4">
+                  <TextBlock FontSize="11"
+                             FontWeight="SemiBold"
+                             Text="FAST" />
+                </Border>
+              </Grid>
 
-        <TextBlock Grid.Row="5"
-                   Grid.Column="0"
-                   Margin="0,0,24,0"
-                   Text="通信" />
-        <TextBlock x:Name="CommunicationValueTextBlock"
-                   Grid.Row="5"
-                   Grid.Column="1"
-                   Text="-" />
-      </Grid>
-    </Expander>
+              <Button x:Name="FramingPositiveButton"
+                      Style="{DynamicResource CenterButtonStyle}"
+                      Margin="0,10,0,0"
+                      HorizontalAlignment="Stretch"
+                      Padding="12,10"
+                      Content="Press &amp; Hold: Primary + (FAST)"
+                      Focusable="False"
+                      PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
+                      PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
+                      LostMouseCapture="OnFramingLostMouseCapture" />
 
-    <StackPanel Grid.Row="4"
-                Grid.ColumnSpan="2"
-                Margin="0,12,0,0"
-                HorizontalAlignment="Right">
+              <TextBlock Margin="0,7,0,0"
+                         HorizontalAlignment="Center"
+                         FontSize="11"
+                         Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                         Text="押している間だけ移動します" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
 
-      <StackPanel HorizontalAlignment="Right"
-                  Orientation="Horizontal">
-        <TextBlock Margin="0,0,8,0"
-                   VerticalAlignment="Center"
-                   Text="Theme:" />
+      <Border x:Name="DiagnosticsCardBorder"
+              Grid.Row="2"
+              Margin="0,0,0,12"
+              Padding="12"
+              Background="{DynamicResource CenterSurfaceBrush}"
+              BorderBrush="{DynamicResource CenterBorderBrush}"
+              BorderThickness="1"
+              CornerRadius="8">
+        <StackPanel>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-        <TextBlock x:Name="CurrentThemeTextBlock"
-                   VerticalAlignment="Center"
-                   Foreground="{DynamicResource CenterTextSecondaryBrush}"
-                   Text="-" />
-      </StackPanel>
+            <StackPanel Grid.Column="0"
+                        VerticalAlignment="Center">
+              <TextBlock FontSize="16"
+                         FontWeight="SemiBold"
+                         Text="Diagnostics" />
 
-      <StackPanel Margin="0,6,0,0"
+              <TextBlock Margin="0,3,0,0"
+                         FontSize="11"
+                         Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                         Text="記録された過去の問題を確認します" />
+            </StackPanel>
+
+            <Button x:Name="RapUpRefreshButton"
+                    Grid.Column="1"
+                    Style="{DynamicResource CenterButtonStyle}"
+                    Margin="10,0,0,0"
+                    Padding="10,4"
+                    VerticalAlignment="Center"
+                    Content="Refresh"
+                    Click="OnRapUpRefreshClick" />
+          </Grid>
+
+          <TextBox x:Name="RapUpResultTextBox"
+                   Style="{DynamicResource CenterReadOnlyTextBoxStyle}"
+                   Height="72"
+                   Margin="0,10,0,0"
+                   Padding="8"
+                   IsReadOnly="True"
+                   Text="Not loaded."
+                   TextWrapping="Wrap"
+                   VerticalScrollBarVisibility="Auto" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel x:Name="ThemePanel"
+                  Grid.Row="3"
                   HorizontalAlignment="Right"
                   Orientation="Horizontal">
+        <TextBlock Margin="0,0,5,0"
+                   VerticalAlignment="Center"
+                   FontSize="11"
+                   Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                   Text="Theme" />
+
+        <TextBlock x:Name="CurrentThemeTextBlock"
+                   Margin="0,0,8,0"
+                   VerticalAlignment="Center"
+                   FontSize="11"
+                   Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                   Text="-" />
 
         <Button x:Name="ThemeLightButton"
-                Margin="0,0,6,0"
-                Padding="8,3"
+                Margin="0,0,4,0"
+                Padding="6,2"
+                FontSize="11"
                 Content="Light"
                 Tag="Light"
                 Click="OnThemeButtonClick"
                 Style="{DynamicResource CenterButtonStyle}" />
 
         <Button x:Name="ThemeDarkButton"
-                Margin="0,0,6,0"
-                Padding="8,3"
+                Margin="0,0,4,0"
+                Padding="6,2"
+                FontSize="11"
                 Content="Dark"
                 Tag="Dark"
                 Click="OnThemeButtonClick"
                 Style="{DynamicResource CenterButtonStyle}" />
 
         <Button x:Name="ThemeNightButton"
-                Margin="0,0,6,0"
-                Padding="8,3"
+                Margin="0,0,4,0"
+                Padding="6,2"
+                FontSize="11"
                 Content="Night"
                 Tag="Night"
                 Click="OnThemeButtonClick"
                 Style="{DynamicResource CenterButtonStyle}" />
 
         <Button x:Name="ThemeDeepTealButton"
-                Padding="8,3"
+                Padding="6,2"
+                FontSize="11"
                 Content="Deep Teal"
                 Tag="DeepTeal"
                 Click="OnThemeButtonClick"
                 Style="{DynamicResource CenterButtonStyle}" />
       </StackPanel>
-    </StackPanel>
-    <TextBlock Grid.Row="5"
-               Grid.Column="0"
-               Margin="0,16,24,0"
-               VerticalAlignment="Center"
-               Text="Framing" />
-    <Button x:Name="FramingPositiveButton"
-            Style="{DynamicResource CenterButtonStyle}"
-            Grid.Row="5"
-            Grid.Column="1"
-            Margin="0,16,0,0"
-            HorizontalAlignment="Left"
-            Padding="12,4"
-            Content="Press &amp; Hold: Primary + (FAST)"
-            Focusable="False"
-            PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
-            PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
-            LostMouseCapture="OnFramingLostMouseCapture" />
-
-    <StackPanel Grid.Row="6"
-                Grid.ColumnSpan="2"
-                Margin="0,20,0,0">
-      <StackPanel Orientation="Horizontal">
-        <TextBlock VerticalAlignment="Center"
-                   FontWeight="SemiBold"
-                   Text="Diagnostics" />
-        <Button x:Name="RapUpRefreshButton"
-                Style="{DynamicResource CenterButtonStyle}"
-                Margin="16,0,0,0"
-                Padding="12,4"
-                Content="Refresh"
-                Click="OnRapUpRefreshClick" />
-      </StackPanel>
-
-      <TextBox x:Name="RapUpResultTextBox"
-               Style="{DynamicResource CenterReadOnlyTextBoxStyle}"
-               Height="160"
-               Margin="0,10,0,0"
-               Padding="8"
-               IsReadOnly="True"
-               Text="Not loaded."
-               TextWrapping="Wrap"
-               VerticalScrollBarVisibility="Auto" />
-    </StackPanel>
     </Grid>
   </ScrollViewer>
 </Window>

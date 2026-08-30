@@ -40,17 +40,6 @@ namespace MTS3.Ascom.Center.Tests
 
             Assert.NotNull(grid);
 
-            XElement rowDefinitions =
-                grid.Element(
-                    presentation + "Grid.RowDefinitions");
-
-            Assert.NotNull(rowDefinitions);
-
-            Assert.Equal(
-                7,
-                rowDefinitions
-                    .Elements(presentation + "RowDefinition")
-                    .Count());
 
             XElement motionValue =
                 grid
@@ -65,9 +54,12 @@ namespace MTS3.Ascom.Center.Tests
 
             Assert.NotNull(motionValue);
 
-            Assert.Equal(
-                "4",
-                (string)motionValue.Attribute("Grid.Row"));
+            string motionRow =
+                (string)motionValue.Attribute("Grid.Row");
+
+            Assert.False(
+                string.IsNullOrWhiteSpace(
+                    motionRow));
 
             Assert.Equal(
                 "-",
@@ -91,7 +83,7 @@ namespace MTS3.Ascom.Center.Tests
             Assert.NotNull(motionLabel);
 
             Assert.Equal(
-                "4",
+                motionRow,
                 (string)motionLabel.Attribute("Grid.Row"));
 
             XElement framingButton =
@@ -105,27 +97,21 @@ namespace MTS3.Ascom.Center.Tests
                                 "FramingPositiveButton",
                                 StringComparison.Ordinal));
 
-            Assert.Equal(
-                "5",
-                (string)framingButton.Attribute("Grid.Row"));
+            Assert.NotNull(
+                framingButton);
 
-            XElement incidentPanel =
+            XElement diagnosticsLabel =
                 grid
-                    .Elements(presentation + "StackPanel")
-                    .Single(
-                        panel =>
-                            panel
-                                .Descendants(presentation + "TextBlock")
-                                .Any(
-                                    element =>
-                                        string.Equals(
-                                            (string)element.Attribute("Text"),
-                                            "Diagnostics",
-                                            StringComparison.Ordinal)));
+                    .Descendants(presentation + "TextBlock")
+                    .SingleOrDefault(
+                        element =>
+                            string.Equals(
+                                (string)element.Attribute("Text"),
+                                "Diagnostics",
+                                StringComparison.Ordinal));
 
-            Assert.Equal(
-                "6",
-                (string)incidentPanel.Attribute("Grid.Row"));
+            Assert.NotNull(
+                diagnosticsLabel);
 
             string xamlText =
                 File.ReadAllText(xamlPath);

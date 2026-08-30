@@ -50,10 +50,12 @@ namespace MTS3.Ascom.Center.Tests
                             text => text != null),
                     StringComparer.Ordinal);
 
-            Assert.Contains("Driver", labels);
-            Assert.Contains("ASCOM Clients", labels);
-            Assert.Contains("COM", labels);
-            Assert.Contains("Hardware", labels);
+            Assert.Contains("Driver Online", labels);
+            Assert.Contains("MTS-3 Connected", labels);
+            Assert.Contains("COM Port", labels);
+            Assert.Contains("Communication Normal", labels);
+            Assert.Contains("Clients", labels);
+            Assert.Contains("Motion", labels);
             Assert.Contains("Framing", labels);
             Assert.Contains("Diagnostics", labels);
 
@@ -66,12 +68,9 @@ namespace MTS3.Ascom.Center.Tests
                 "Main Window must not show the legacy standalone MoveAxis row.");
 
             /*
-             * Do not forbid a future label named "Motion".
-             *
-             * The original Center GUI design reserves a user-facing Motion
-             * concept for states such as Tracking, GOTO, Framing and
-             * Stopping. SPEC-05 removes only the old incomplete
-             * Active/Idle implementation.
+             * The unified user-facing Motion label is intentional.
+             * SPEC-05 removes only the old incomplete Active/Idle
+             * implementation and its legacy display control.
              */
 
             string codeBehind =

@@ -31,82 +31,55 @@ namespace MTS3.Ascom.Center.Tests
                 "x",
                 "http://schemas.microsoft.com/winfx/2006/xaml");
 
-            XmlNode diagnosticsHeading =
+            XmlNode diagnosticsCard =
                 document.SelectSingleNode(
-                    "//p:TextBlock[@Text='Diagnostics']",
+                    "//*[@x:Name='DiagnosticsCardBorder']",
+                    namespaceManager);
+
+            Assert.NotNull(
+                diagnosticsCard);
+
+            XmlNode diagnosticsHeading =
+                diagnosticsCard.SelectSingleNode(
+                    ".//p:TextBlock[@Text='Diagnostics']",
                     namespaceManager);
 
             Assert.NotNull(
                 diagnosticsHeading);
 
             XmlNode refreshButton =
-                document.SelectSingleNode(
-                    "//*[@x:Name='RapUpRefreshButton']",
+                diagnosticsCard.SelectSingleNode(
+                    ".//*[@x:Name='RapUpRefreshButton']",
                     namespaceManager);
 
             Assert.NotNull(
                 refreshButton);
 
             XmlNode resultTextBox =
-                document.SelectSingleNode(
-                    "//*[@x:Name='RapUpResultTextBox']",
+                diagnosticsCard.SelectSingleNode(
+                    ".//*[@x:Name='RapUpResultTextBox']",
                     namespaceManager);
 
             Assert.NotNull(
                 resultTextBox);
 
-            Assert.Equal(
-                "6",
-                FindRootRow(
-                    diagnosticsHeading));
+            XmlNode framingCard =
+                document.SelectSingleNode(
+                    "//*[@x:Name='FramingCardBorder']",
+                    namespaceManager);
 
-            Assert.Equal(
-                "6",
-                FindRootRow(
-                    refreshButton));
-
-            Assert.Equal(
-                "6",
-                FindRootRow(
-                    resultTextBox));
+            Assert.NotNull(
+                framingCard);
 
             XmlNode framingButton =
-                document.SelectSingleNode(
-                    "//*[@x:Name='FramingPositiveButton']",
+                framingCard.SelectSingleNode(
+                    ".//*[@x:Name='FramingPositiveButton']",
                     namespaceManager);
 
             Assert.NotNull(
                 framingButton);
-
-            Assert.Equal(
-                "5",
-                FindRootRow(
-                    framingButton));
         }
 
-        private static string? FindRootRow(
-            XmlNode node)
-        {
-            XmlNode current =
-                node;
-
-            while (current != null)
-            {
-                XmlAttribute? row =
-                    current.Attributes?[
-                        "Grid.Row"];
-
-                if (row != null)
-                {
-                    return row.Value;
-                }
-
-                current =
-                    current.ParentNode;
-            }
-
-            return null;
-        }
 
         private static string FindMainWindowXaml()
         {

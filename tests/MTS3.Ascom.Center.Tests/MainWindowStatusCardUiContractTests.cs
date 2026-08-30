@@ -138,9 +138,6 @@ namespace MTS3.Ascom.Center.Tests
 
             Assert.NotNull(publicMotion);
 
-            Assert.Equal(
-                "4",
-                (string)publicMotion.Attribute("Grid.Row"));
 
             // Communication detail must be user-facing, not protocol jargon.
             XElement communicationLabel =
@@ -151,7 +148,7 @@ namespace MTS3.Ascom.Center.Tests
                         element =>
                             string.Equals(
                                 (string)element.Attribute("Text"),
-                                "通信",
+                                "Communication Normal",
                                 StringComparison.Ordinal));
 
             Assert.NotNull(
@@ -170,9 +167,6 @@ namespace MTS3.Ascom.Center.Tests
                     framingButton,
                     details));
 
-            Assert.Equal(
-                "5",
-                (string)framingButton.Attribute("Grid.Row"));
 
             // Diagnostics also remains outside collapsed details.
             XElement incidentLabel =
@@ -194,15 +188,7 @@ namespace MTS3.Ascom.Center.Tests
                     incidentLabel,
                     details));
 
-            XElement incidentPanel =
-                incidentLabel.Parent.Parent;
 
-            Assert.NotNull(
-                incidentPanel);
-
-            Assert.Equal(
-                "6",
-                (string)incidentPanel.Attribute("Grid.Row"));
         }
 
         private static XElement RequireNamedElement(
