@@ -2,20 +2,20 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-  <SolidColorBrush x:Key="CenterWindowBackgroundBrush" Color="#FF050000" />
-  <SolidColorBrush x:Key="CenterSurfaceBrush" Color="#FF0B0101" />
-  <SolidColorBrush x:Key="CenterSurfaceAltBrush" Color="#FF120202" />
-  <SolidColorBrush x:Key="CenterBorderBrush" Color="#FF351010" />
-  <SolidColorBrush x:Key="CenterTextPrimaryBrush" Color="#FFB64A4A" />
-  <SolidColorBrush x:Key="CenterTextSecondaryBrush" Color="#FF7D3030" />
-  <SolidColorBrush x:Key="CenterAccentBrush" Color="#FF963030" />
+  <SolidColorBrush x:Key="CenterWindowBackgroundBrush" Color="#FF000000" />
+  <SolidColorBrush x:Key="CenterSurfaceBrush" Color="#FF0B0500" />
+  <SolidColorBrush x:Key="CenterSurfaceAltBrush" Color="#FF180C00" />
+  <SolidColorBrush x:Key="CenterBorderBrush" Color="#FF713200" />
+  <SolidColorBrush x:Key="CenterTextPrimaryBrush" Color="#FFD97900" />
+  <SolidColorBrush x:Key="CenterTextSecondaryBrush" Color="#FFA95500" />
+  <SolidColorBrush x:Key="CenterAccentBrush" Color="#FFF29100" />
 
-  <SolidColorBrush x:Key="CenterButtonBackgroundBrush" Color="#FF160303" />
-  <SolidColorBrush x:Key="CenterButtonHoverBrush" Color="#FF210505" />
-  <SolidColorBrush x:Key="CenterButtonPressedBrush" Color="#FF2D0808" />
+  <SolidColorBrush x:Key="CenterButtonBackgroundBrush" Color="#FF1A0D00" />
+  <SolidColorBrush x:Key="CenterButtonHoverBrush" Color="#FF351A00" />
+  <SolidColorBrush x:Key="CenterButtonPressedBrush" Color="#FF512600" />
 
-  <SolidColorBrush x:Key="CenterStatusNormalBrush" Color="#FF8C3838" />
-  <SolidColorBrush x:Key="CenterStatusWarningBrush" Color="#FFAA5038" />
-  <SolidColorBrush x:Key="CenterStatusErrorBrush" Color="#FFC94747" />
+  <SolidColorBrush x:Key="CenterStatusNormalBrush" Color="#FFD97900" />
+  <SolidColorBrush x:Key="CenterStatusWarningBrush" Color="#FFF29100" />
+  <SolidColorBrush x:Key="CenterStatusErrorBrush" Color="#FFFF5B2A" />
 
 </ResourceDictionary>

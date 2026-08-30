@@ -7,8 +7,12 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource CenterWindowBackgroundBrush}"
         Foreground="{DynamicResource CenterTextPrimaryBrush}">
-  <Grid Margin="32"
-        VerticalAlignment="Center">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Top">
+    <Grid Margin="32"
+          VerticalAlignment="Top">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="*" />
@@ -80,6 +84,7 @@
     </Border>
 
     <Expander x:Name="StatusDetailsExpander"
+              Foreground="{DynamicResource CenterTextPrimaryBrush}"
               Grid.Row="1"
               Grid.ColumnSpan="2"
               Margin="0,0,0,4"
@@ -160,6 +165,59 @@
       </Grid>
     </Expander>
 
+    <StackPanel Grid.Row="4"
+                Grid.ColumnSpan="2"
+                Margin="0,12,0,0"
+                HorizontalAlignment="Right">
+
+      <StackPanel HorizontalAlignment="Right"
+                  Orientation="Horizontal">
+        <TextBlock Margin="0,0,8,0"
+                   VerticalAlignment="Center"
+                   Text="Theme:" />
+
+        <TextBlock x:Name="CurrentThemeTextBlock"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                   Text="-" />
+      </StackPanel>
+
+      <StackPanel Margin="0,6,0,0"
+                  HorizontalAlignment="Right"
+                  Orientation="Horizontal">
+
+        <Button x:Name="ThemeLightButton"
+                Margin="0,0,6,0"
+                Padding="8,3"
+                Content="Light"
+                Tag="Light"
+                Click="OnThemeButtonClick"
+                Style="{DynamicResource CenterButtonStyle}" />
+
+        <Button x:Name="ThemeDarkButton"
+                Margin="0,0,6,0"
+                Padding="8,3"
+                Content="Dark"
+                Tag="Dark"
+                Click="OnThemeButtonClick"
+                Style="{DynamicResource CenterButtonStyle}" />
+
+        <Button x:Name="ThemeNightButton"
+                Margin="0,0,6,0"
+                Padding="8,3"
+                Content="Night"
+                Tag="Night"
+                Click="OnThemeButtonClick"
+                Style="{DynamicResource CenterButtonStyle}" />
+
+        <Button x:Name="ThemeDeepTealButton"
+                Padding="8,3"
+                Content="Deep Teal"
+                Tag="DeepTeal"
+                Click="OnThemeButtonClick"
+                Style="{DynamicResource CenterButtonStyle}" />
+      </StackPanel>
+    </StackPanel>
     <TextBlock Grid.Row="5"
                Grid.Column="0"
                Margin="0,16,24,0"
@@ -203,5 +261,6 @@
                TextWrapping="Wrap"
                VerticalScrollBarVisibility="Auto" />
     </StackPanel>
-  </Grid>
+    </Grid>
+  </ScrollViewer>
 </Window>

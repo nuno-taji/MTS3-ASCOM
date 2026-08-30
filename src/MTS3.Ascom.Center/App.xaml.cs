@@ -9,6 +9,9 @@ namespace MTS3.Ascom.Center
             new CenterThemePreferences(
                 CenterThemePreferences.GetDefaultSettingsPath());
 
+        internal CenterTheme CurrentTheme { get; private set; } =
+            CenterTheme.Light;
+
         protected override void OnStartup(
             StartupEventArgs e)
         {
@@ -69,6 +72,9 @@ namespace MTS3.Ascom.Center
 
             Resources.MergedDictionaries.Add(
                 replacement);
+
+            CurrentTheme =
+                safeTheme;
 
             themePreferences.Save(
                 safeTheme);

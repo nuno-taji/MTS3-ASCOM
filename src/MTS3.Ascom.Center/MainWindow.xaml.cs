@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MTS3.Core.FramingProtocol;
@@ -34,6 +35,8 @@ namespace MTS3.Ascom.Center
         public MainWindow()
         {
             InitializeComponent();
+
+            UpdateCurrentThemeText();
 
             int sessionId;
 
@@ -71,6 +74,66 @@ namespace MTS3.Ascom.Center
             receiver.Start();
         }
 
+        private void UpdateCurrentThemeText()
+        {
+            if (!(Application.Current is App app))
+            {
+                CurrentThemeTextBlock.Text =
+                    "-";
+
+                return;
+            }
+
+            CurrentThemeTextBlock.Text =
+                GetThemeDisplayName(
+                    app.CurrentTheme);
+        }
+
+        private void OnThemeButtonClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (!(Application.Current is App app))
+            {
+                return;
+            }
+
+            if (!(sender is Button button))
+            {
+                return;
+            }
+
+            string themeName =
+                button.Tag as string;
+
+            CenterTheme theme;
+
+            if (
+                string.IsNullOrWhiteSpace(themeName) ||
+                !Enum.TryParse(
+                    themeName,
+                    false,
+                    out theme) ||
+                !Enum.IsDefined(
+                    typeof(CenterTheme),
+                    theme))
+            {
+                UpdateCurrentThemeText();
+                return;
+            }
+
+            app.ApplyTheme(theme);
+            UpdateCurrentThemeText();
+        }
+
+        private static string GetThemeDisplayName(
+            CenterTheme theme)
+        {
+            return
+                theme == CenterTheme.DeepTeal
+                    ? "Deep Teal"
+                    : theme.ToString();
+        }
         internal static bool ShouldEndFramingPressForWindowSafety(
             bool deactivated,
             bool minimized)

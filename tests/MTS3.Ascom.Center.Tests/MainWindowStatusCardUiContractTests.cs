@@ -27,8 +27,14 @@ namespace MTS3.Ascom.Center.Tests
             XNamespace xaml =
                 "http://schemas.microsoft.com/winfx/2006/xaml";
 
-            XElement rootGrid =
+            XElement scrollViewer =
                 document.Root.Element(
+                    presentation + "ScrollViewer");
+
+            Assert.NotNull(scrollViewer);
+
+            XElement rootGrid =
+                scrollViewer.Element(
                     presentation + "Grid");
 
             Assert.NotNull(rootGrid);
