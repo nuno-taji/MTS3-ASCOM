@@ -55,7 +55,7 @@ namespace MTS3.Ascom.Center.Tests
                 assembly.GetName().Version?.ToString());
 
             Assert.Equal(
-                "1.0.0.0",
+                "1.1.1.0",
                 fileVersion.Version);
         }
     }
