@@ -393,6 +393,45 @@ namespace MTS3.Ascom.Center
                 return;
             }
 
+            bool useLegacyStart =
+                ReferenceEquals(
+                    pressedButton,
+                    FramingPositiveButton);
+
+            string axis =
+                string.Empty;
+
+            string direction =
+                string.Empty;
+
+            if (!useLegacyStart)
+            {
+                string arrowName =
+                    pressedButton.Tag as string;
+
+                FramingArrowDirection arrow;
+
+                if (
+                    string.IsNullOrWhiteSpace(arrowName) ||
+                    !Enum.TryParse(
+                        arrowName,
+                        false,
+                        out arrow) ||
+                    !Enum.IsDefined(
+                        typeof(FramingArrowDirection),
+                        arrow))
+                {
+                    return;
+                }
+
+                ResolveFramingWireDirection(
+                    framingDisplayMode,
+                    cameraClockwiseDegrees,
+                    arrow,
+                    out axis,
+                    out direction);
+            }
+
             if (!pressedButton.CaptureMouse())
             {
                 return;
@@ -411,9 +450,22 @@ namespace MTS3.Ascom.Center
 
             try
             {
-                bool started =
-                    await framingClient.TryStartSessionAsync(
-                        cancellation.Token);
+                bool started;
+
+                if (useLegacyStart)
+                {
+                    started =
+                        await framingClient.TryStartSessionAsync(
+                            cancellation.Token);
+                }
+                else
+                {
+                    started =
+                        await framingClient.TryStartSessionAsync(
+                            axis,
+                            direction,
+                            cancellation.Token);
+                }
 
                 if (!started)
                 {
