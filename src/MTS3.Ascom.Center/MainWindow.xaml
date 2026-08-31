@@ -336,8 +336,9 @@
                         Padding="0"
                         Content="↑"
                         Tag="Up"
-                        IsEnabled="False"
-                        Focusable="False" />
+                        Focusable="False" PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
+                        LostMouseCapture="OnFramingLostMouseCapture" />
 
                 <Button x:Name="FramingLeftButton"
                         Grid.Row="1"
@@ -349,8 +350,9 @@
                         Padding="0"
                         Content="←"
                         Tag="Left"
-                        IsEnabled="False"
-                        Focusable="False" />
+                        Focusable="False" PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
+                        LostMouseCapture="OnFramingLostMouseCapture" />
 
                 <Button x:Name="FramingCameraButton"
                         Grid.Row="1"
@@ -408,8 +410,9 @@
                         Padding="0"
                         Content="→"
                         Tag="Right"
-                        IsEnabled="False"
-                        Focusable="False" />
+                        Focusable="False" PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
+                        LostMouseCapture="OnFramingLostMouseCapture" />
 
                 <Button x:Name="FramingDownButton"
                         Grid.Row="2"
@@ -420,8 +423,9 @@
                         Padding="0"
                         Content="↓"
                         Tag="Down"
-                        IsEnabled="False"
-                        Focusable="False" />
+                        Focusable="False" PreviewMouseLeftButtonDown="OnFramingPreviewMouseLeftButtonDown"
+                        PreviewMouseLeftButtonUp="OnFramingPreviewMouseLeftButtonUp"
+                        LostMouseCapture="OnFramingLostMouseCapture" />
               </Grid>
 
               <Button x:Name="FramingPositiveButton"

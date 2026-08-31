@@ -17,7 +17,7 @@ namespace MTS3.Ascom.Center.Tests
         [InlineData("FramingDownButton", "Down")]
         [InlineData("FramingLeftButton", "Left")]
         public void
-            FourArrowScaffold_IsPresentButCannotMoveHardwareYet(
+            FourArrowControls_UseSharedPressAndHoldLifecycle(
                 string buttonName,
                 string expectedTag)
         {
@@ -31,6 +31,12 @@ namespace MTS3.Ascom.Center.Tests
                     "Border",
                     "FramingControlSurfaceBorder");
 
+            XElement arrowGrid =
+                RequireNamedElement(
+                    document,
+                    "Grid",
+                    "FramingArrowScaffoldGrid");
+
             XElement button =
                 RequireNamedElement(
                     document,
@@ -39,20 +45,21 @@ namespace MTS3.Ascom.Center.Tests
 
             Assert.True(
                 IsDescendantOf(
-                    button,
+                    arrowGrid,
                     controlSurface),
+                "Arrow grid must live inside the Framing control surface.");
+
+            Assert.True(
+                IsDescendantOf(
+                    button,
+                    arrowGrid),
                 buttonName +
-                " must live inside FramingControlSurfaceBorder.");
+                " must live inside FramingArrowScaffoldGrid.");
 
             Assert.Equal(
                 expectedTag,
                 (string?)button.Attribute(
                     "Tag"));
-
-            Assert.Equal(
-                "False",
-                (string?)button.Attribute(
-                    "IsEnabled"));
 
             Assert.Equal(
                 "{DynamicResource CenterButtonStyle}",
@@ -61,15 +68,31 @@ namespace MTS3.Ascom.Center.Tests
 
             Assert.Null(
                 button.Attribute(
+                    "IsEnabled"));
+
+            Assert.Equal(
+                "OnFramingPreviewMouseLeftButtonDown",
+                (string?)button.Attribute(
                     "PreviewMouseLeftButtonDown"));
 
-            Assert.Null(
-                button.Attribute(
+            Assert.Equal(
+                "OnFramingPreviewMouseLeftButtonUp",
+                (string?)button.Attribute(
                     "PreviewMouseLeftButtonUp"));
+
+            Assert.Equal(
+                "OnFramingLostMouseCapture",
+                (string?)button.Attribute(
+                    "LostMouseCapture"));
 
             Assert.Null(
                 button.Attribute(
-                    "LostMouseCapture"));
+                    "Click"));
+
+            Assert.Equal(
+                "False",
+                (string?)button.Attribute(
+                    "Focusable"));
         }
 
         private static XElement RequireNamedElement(
