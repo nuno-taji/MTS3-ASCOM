@@ -76,6 +76,67 @@ namespace MTS3.Ascom.Center.Tests
                 StringComparison.Ordinal);
         }
 
+        [Fact]
+        public void
+            MainWindow_RefreshesFrameStarSelectionVisuals()
+        {
+            string source =
+                File.ReadAllText(
+                    FindMainWindowCodeBehind());
+
+            Assert.Contains(
+                "private void UpdateFramingDisplayModeVisual()",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "FramingFrameButton",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "FramingStarButton",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "SetResourceReference",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "CenterAccentBrush",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "CenterBorderBrush",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "CenterTextPrimaryBrush",
+                source,
+                StringComparison.Ordinal);
+
+            int firstUpdate =
+                source.IndexOf(
+                    "UpdateFramingDisplayModeVisual();",
+                    StringComparison.Ordinal);
+
+            int secondUpdate =
+                firstUpdate < 0
+                    ? -1
+                    : source.IndexOf(
+                        "UpdateFramingDisplayModeVisual();",
+                        firstUpdate + 1,
+                        StringComparison.Ordinal);
+
+            Assert.True(
+                firstUpdate >= 0 &&
+                secondUpdate > firstUpdate,
+                "Selection visuals must be initialized and refreshed after mode changes.");
+        }
         private static void AssertModeButton(
             XDocument document,
             XElement selector,

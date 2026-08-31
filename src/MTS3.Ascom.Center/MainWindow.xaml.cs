@@ -42,6 +42,7 @@ namespace MTS3.Ascom.Center
 
             UpdateCurrentThemeText();
             UpdateFramingCameraVisual();
+            UpdateFramingDisplayModeVisual();
 
             int sessionId;
 
@@ -127,6 +128,36 @@ namespace MTS3.Ascom.Center
                 cameraClockwiseDegrees;
         }
 
+        private void UpdateFramingDisplayModeVisual()
+        {
+            bool frameSelected =
+                framingDisplayMode ==
+                FramingDisplayMode.Frame;
+
+            FramingFrameButton.SetResourceReference(
+                Control.BorderBrushProperty,
+                frameSelected
+                    ? "CenterAccentBrush"
+                    : "CenterBorderBrush");
+
+            FramingFrameButton.SetResourceReference(
+                Control.ForegroundProperty,
+                frameSelected
+                    ? "CenterAccentBrush"
+                    : "CenterTextPrimaryBrush");
+
+            FramingStarButton.SetResourceReference(
+                Control.BorderBrushProperty,
+                frameSelected
+                    ? "CenterBorderBrush"
+                    : "CenterAccentBrush");
+
+            FramingStarButton.SetResourceReference(
+                Control.ForegroundProperty,
+                frameSelected
+                    ? "CenterTextPrimaryBrush"
+                    : "CenterAccentBrush");
+        }
         private void UpdateCurrentThemeText()
         {
             if (!(Application.Current is App app))
@@ -180,6 +211,8 @@ namespace MTS3.Ascom.Center
 
             framingDisplayMode =
                 mode;
+
+            UpdateFramingDisplayModeVisual();
         }
 
         private void OnFramingCameraClick(
