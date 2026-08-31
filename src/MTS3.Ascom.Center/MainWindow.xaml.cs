@@ -29,6 +29,7 @@ namespace MTS3.Ascom.Center
         private FramingDisplayMode framingDisplayMode =
             FramingDisplayMode.Frame;
         private int cameraClockwiseDegrees = 0;
+        private Button framingCapturedButton;
         private bool framingPressHeld;
         private bool framingSessionActive;
         private bool framingStopPending;
@@ -387,10 +388,18 @@ namespace MTS3.Ascom.Center
                 return;
             }
 
-            if (!FramingPositiveButton.CaptureMouse())
+            if (!(sender is Button pressedButton))
             {
                 return;
             }
+
+            if (!pressedButton.CaptureMouse())
+            {
+                return;
+            }
+
+            framingCapturedButton =
+                pressedButton;
 
             framingPressHeld = true;
 
@@ -610,9 +619,16 @@ namespace MTS3.Ascom.Center
 
         private void ReleaseFramingMouseCapture()
         {
-            if (FramingPositiveButton.IsMouseCaptured)
+            Button capturedButton =
+                framingCapturedButton;
+
+            framingCapturedButton =
+                null;
+
+            if (capturedButton != null &&
+                capturedButton.IsMouseCaptured)
             {
-                FramingPositiveButton.ReleaseMouseCapture();
+                capturedButton.ReleaseMouseCapture();
             }
         }
         private async void OnRapUpRefreshClick(
