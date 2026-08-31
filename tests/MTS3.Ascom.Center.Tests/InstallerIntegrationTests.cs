@@ -42,6 +42,18 @@ namespace MTS3.Ascom.Center.Tests
                 installer);
 
             Assert.Contains(
+                @"Source: ""..\src\MTS3.Ascom.Telescope\bin\Release\ASCOM.MtsMTS3Telescope.exe""; DestDir: ""{app}""; Flags: replacesameversion",
+                installer);
+
+            Assert.Contains(
+                @"Source: ""..\src\MTS3.Ascom.Telescope\bin\Release\MTS3.Core.dll""; DestDir: ""{app}""; Flags: replacesameversion",
+                installer);
+
+            Assert.Contains(
+                @"Source: ""..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe""; DestDir: ""{app}""; Flags: replacesameversion",
+                installer);
+
+            Assert.Contains(
                 @"Source: ""..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe""; DestDir: ""{app}""",
                 installer);
 

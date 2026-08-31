@@ -32,10 +32,10 @@ Name: "{commoncf}\ASCOM\Uninstall\Telescope\MtsMTS3Telescope"
 [Files]
 ; MTS3-ASCOM project files.
 ; ASCOM Platform assemblies are intentionally not bundled.
-Source: "..\src\MTS3.Ascom.Telescope\bin\Release\ASCOM.MtsMTS3Telescope.exe"; DestDir: "{app}"
+Source: "..\src\MTS3.Ascom.Telescope\bin\Release\ASCOM.MtsMTS3Telescope.exe"; DestDir: "{app}"; Flags: replacesameversion
 Source: "..\src\MTS3.Ascom.Telescope\bin\Release\ASCOM.MtsMTS3Telescope.exe.config"; DestDir: "{app}"
-Source: "..\src\MTS3.Ascom.Telescope\bin\Release\MTS3.Core.dll"; DestDir: "{app}"
-Source: "..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe"; DestDir: "{app}"
+Source: "..\src\MTS3.Ascom.Telescope\bin\Release\MTS3.Core.dll"; DestDir: "{app}"; Flags: replacesameversion
+Source: "..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe"; DestDir: "{app}"; Flags: replacesameversion
 Source: "..\src\MTS3.Ascom.Center\bin\Release\net48\MTS3.Ascom.Center.exe.config"; DestDir: "{app}"
 Source: "..\src\MTS3.Ascom.Telescope\ReadMe.htm"; DestDir: "{app}"; Flags: isreadme
 Source: "..\LICENSE"; DestDir: "{app}"
