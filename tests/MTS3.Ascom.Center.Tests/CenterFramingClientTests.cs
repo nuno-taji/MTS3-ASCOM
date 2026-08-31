@@ -14,6 +14,96 @@ namespace MTS3.Ascom.Center.Tests
 
         [Fact]
         public async Task
+            SpecifiedWireDirection_IsSerializedIntoStart()
+        {
+            System.Reflection.MethodInfo method =
+                Assert.IsAssignableFrom<System.Reflection.MethodInfo>(
+                    typeof(CenterFramingClient).GetMethod(
+                        "TryStartSessionAsync",
+                        System.Reflection.BindingFlags.Instance |
+                        System.Reflection.BindingFlags.Public |
+                        System.Reflection.BindingFlags.NonPublic,
+                        null,
+                        new[]
+                        {
+                            typeof(string),
+                            typeof(string),
+                            typeof(CancellationToken)
+                        },
+                        null));
+
+            string pipeName =
+                CreatePipeName();
+
+            using (NamedPipeServerStream server =
+                CreateServer(pipeName))
+            {
+                Task<CapturedSession> serverTask =
+                    ServeAcceptedSessionAsync(
+                        server);
+
+                using (var client =
+                    new CenterFramingClient(
+                        pipeName))
+                {
+                    object? invocationResult =
+                        method.Invoke(
+                            client,
+                            new object[]
+                            {
+                                FramingWireProtocol.AxisSecondary,
+                                FramingWireProtocol.DirectionNegative,
+                                CancellationToken.None
+                            });
+
+                    Task<bool> startTask =
+                        Assert.IsAssignableFrom<Task<bool>>(
+                            invocationResult);
+
+                    bool started =
+                        await AwaitWithDeadlockGuard(
+                            startTask);
+
+                    Assert.True(
+                        started);
+
+                    bool heartbeatSent =
+                        await AwaitWithDeadlockGuard(
+                            client.TrySendHeartbeatAsync(
+                                CancellationToken.None));
+
+                    Assert.True(
+                        heartbeatSent);
+
+                    bool stopped =
+                        await AwaitWithDeadlockGuard(
+                            client.TryStopSessionAsync(
+                                CancellationToken.None));
+
+                    Assert.True(
+                        stopped);
+                }
+
+                CapturedSession captured =
+                    await AwaitWithDeadlockGuard(
+                        serverTask);
+
+                Assert.Equal(
+                    FramingWireProtocol.AxisSecondary,
+                    captured.Start.Axis);
+
+                Assert.Equal(
+                    FramingWireProtocol.DirectionNegative,
+                    captured.Start.Direction);
+
+                Assert.Equal(
+                    FramingWireProtocol.SpeedFast,
+                    captured.Start.Speed);
+            }
+        }
+
+        [Fact]
+        public async Task
             AcceptedSession_UsesOnePersistentConnectionAndOneSessionId()
         {
             string pipeName = CreatePipeName();

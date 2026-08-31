@@ -74,6 +74,25 @@ namespace MTS3.Ascom.Center
             receiver.Start();
         }
 
+        internal static void ResolveFramingWireDirection(
+            FramingDisplayMode mode,
+            int cameraClockwiseDegrees,
+            FramingArrowDirection arrow,
+            out string axis,
+            out string direction)
+        {
+            FramingSkyDirection skyDirection =
+                FramingDirectionMapper.MapMountSkyDirection(
+                    mode,
+                    cameraClockwiseDegrees,
+                    arrow);
+
+            FramingWireDirectionMapper.MapToWireDirection(
+                skyDirection,
+                out axis,
+                out direction);
+        }
+
         private void UpdateCurrentThemeText()
         {
             if (!(Application.Current is App app))

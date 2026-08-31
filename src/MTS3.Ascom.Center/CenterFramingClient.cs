@@ -42,7 +42,19 @@ namespace MTS3.Ascom.Center
                 pipeName;
         }
 
+        internal Task<bool> TryStartSessionAsync(
+            CancellationToken cancellationToken)
+        {
+            return
+                TryStartSessionAsync(
+                    FramingWireProtocol.AxisPrimary,
+                    FramingWireProtocol.DirectionPositive,
+                    cancellationToken);
+        }
+
         internal async Task<bool> TryStartSessionAsync(
+            string axis,
+            string direction,
             CancellationToken cancellationToken)
         {
             string sessionId;
@@ -100,8 +112,8 @@ namespace MTS3.Ascom.Center
                         FramingWireProtocol.ProtocolVersion,
                         FramingWireProtocol.StartKind,
                         sessionId,
-                        FramingWireProtocol.AxisPrimary,
-                        FramingWireProtocol.DirectionPositive,
+                        axis,
+                        direction,
                         FramingWireProtocol.SpeedFast);
 
                 await WritePayloadAsync(
