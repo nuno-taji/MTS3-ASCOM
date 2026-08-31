@@ -288,6 +288,142 @@
                 </Border>
               </Grid>
 
+              <StackPanel x:Name="FramingDisplayModePanel"
+                          Margin="0,10,0,0"
+                          HorizontalAlignment="Center"
+                          Orientation="Horizontal">
+                <Button x:Name="FramingFrameButton"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        MinWidth="72"
+                        Padding="10,5"
+                        Content="FRAME"
+                        Tag="Frame"
+                        Click="OnFramingDisplayModeButtonClick"
+                        Focusable="False" />
+
+                <Button x:Name="FramingStarButton"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        MinWidth="72"
+                        Margin="6,0,0,0"
+                        Padding="10,5"
+                        Content="STAR"
+                        Tag="Star"
+                        Click="OnFramingDisplayModeButtonClick"
+                        Focusable="False" />
+              </StackPanel>
+
+              <Grid x:Name="FramingArrowScaffoldGrid"
+                    Margin="0,10,0,0"
+                    HorizontalAlignment="Center">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="48" />
+                  <ColumnDefinition Width="48" />
+                  <ColumnDefinition Width="48" />
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="FramingUpButton"
+                        Grid.Row="0"
+                        Grid.Column="1"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        Width="42"
+                        Height="34"
+                        Padding="0"
+                        Content="↑"
+                        Tag="Up"
+                        IsEnabled="False"
+                        Focusable="False" />
+
+                <Button x:Name="FramingLeftButton"
+                        Grid.Row="1"
+                        Grid.Column="0"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        Width="42"
+                        Height="34"
+                        Margin="0,4,0,4"
+                        Padding="0"
+                        Content="←"
+                        Tag="Left"
+                        IsEnabled="False"
+                        Focusable="False" />
+
+                <Button x:Name="FramingCameraButton"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        Width="42"
+                        Height="34"
+                        Margin="3,4"
+                        Padding="0"
+                        Click="OnFramingCameraClick"
+                        Focusable="False">
+                  <Grid x:Name="FramingCameraVisual"
+                        Width="26"
+                        Height="20"
+                        RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                      <RotateTransform x:Name="FramingCameraRotateTransform"
+                                       Angle="0" />
+                    </Grid.RenderTransform>
+
+                    <Border Width="22"
+                            Height="14"
+                            VerticalAlignment="Bottom"
+                            Background="{DynamicResource CenterButtonBackgroundBrush}"
+                            BorderBrush="{DynamicResource CenterTextPrimaryBrush}"
+                            BorderThickness="1"
+                            CornerRadius="2" />
+
+                    <Border Width="8"
+                            Height="5"
+                            Margin="0,0,0,13"
+                            VerticalAlignment="Bottom"
+                            Background="{DynamicResource CenterButtonBackgroundBrush}"
+                            BorderBrush="{DynamicResource CenterTextPrimaryBrush}"
+                            BorderThickness="1"
+                            CornerRadius="1" />
+
+                    <Ellipse Width="8"
+                             Height="8"
+                             Margin="0,0,0,3"
+                             VerticalAlignment="Bottom"
+                             Fill="{DynamicResource CenterSurfaceAltBrush}"
+                             Stroke="{DynamicResource CenterTextPrimaryBrush}"
+                             StrokeThickness="1" />
+                  </Grid>
+                </Button>
+
+                <Button x:Name="FramingRightButton"
+                        Grid.Row="1"
+                        Grid.Column="2"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        Width="42"
+                        Height="34"
+                        Margin="0,4,0,4"
+                        Padding="0"
+                        Content="→"
+                        Tag="Right"
+                        IsEnabled="False"
+                        Focusable="False" />
+
+                <Button x:Name="FramingDownButton"
+                        Grid.Row="2"
+                        Grid.Column="1"
+                        Style="{DynamicResource CenterButtonStyle}"
+                        Width="42"
+                        Height="34"
+                        Padding="0"
+                        Content="↓"
+                        Tag="Down"
+                        IsEnabled="False"
+                        Focusable="False" />
+              </Grid>
+
               <Button x:Name="FramingPositiveButton"
                       Style="{DynamicResource CenterButtonStyle}"
                       Margin="0,10,0,0"

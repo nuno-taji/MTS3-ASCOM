@@ -26,6 +26,9 @@ namespace MTS3.Ascom.Center
         private readonly CenterFramingClient framingClient;
         private readonly DispatcherTimer framingHeartbeatTimer;
         private CancellationTokenSource framingStartCancellation;
+        private FramingDisplayMode framingDisplayMode =
+            FramingDisplayMode.Frame;
+        private int cameraClockwiseDegrees = 0;
         private bool framingPressHeld;
         private bool framingSessionActive;
         private bool framingStopPending;
@@ -37,6 +40,7 @@ namespace MTS3.Ascom.Center
             InitializeComponent();
 
             UpdateCurrentThemeText();
+            UpdateFramingCameraVisual();
 
             int sessionId;
 
@@ -93,6 +97,35 @@ namespace MTS3.Ascom.Center
                 out direction);
         }
 
+        internal static int NextFramingCameraClockwiseDegrees(
+            int current)
+        {
+            switch (current)
+            {
+                case 0:
+                    return 90;
+
+                case 90:
+                    return 180;
+
+                case 180:
+                    return 270;
+
+                case 270:
+                    return 0;
+
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        nameof(current));
+            }
+        }
+
+        private void UpdateFramingCameraVisual()
+        {
+            FramingCameraRotateTransform.Angle =
+                cameraClockwiseDegrees;
+        }
+
         private void UpdateCurrentThemeText()
         {
             if (!(Application.Current is App app))
@@ -106,6 +139,66 @@ namespace MTS3.Ascom.Center
             CurrentThemeTextBlock.Text =
                 GetThemeDisplayName(
                     app.CurrentTheme);
+        }
+
+        private void OnFramingDisplayModeButtonClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (
+                framingPressHeld ||
+                framingSessionActive ||
+                framingStopPending ||
+                framingStartCancellation != null)
+            {
+                return;
+            }
+
+            if (!(sender is Button button))
+            {
+                return;
+            }
+
+            string modeName =
+                button.Tag as string;
+
+            FramingDisplayMode mode;
+
+            if (
+                string.IsNullOrWhiteSpace(modeName) ||
+                !Enum.TryParse(
+                    modeName,
+                    false,
+                    out mode) ||
+                !Enum.IsDefined(
+                    typeof(FramingDisplayMode),
+                    mode))
+            {
+                return;
+            }
+
+            framingDisplayMode =
+                mode;
+        }
+
+        private void OnFramingCameraClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (
+                framingPressHeld ||
+                framingSessionActive ||
+                framingStopPending ||
+                framingStartCancellation != null)
+            {
+                return;
+            }
+
+            cameraClockwiseDegrees =
+                NextFramingCameraClockwiseDegrees(
+                    cameraClockwiseDegrees);
+
+            UpdateFramingCameraVisual();
         }
 
         private void OnThemeButtonClick(
