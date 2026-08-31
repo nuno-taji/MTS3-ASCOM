@@ -142,16 +142,109 @@ namespace MTS3.Ascom.Telescope.Tests
             }
         }
 
+        [Fact]
+        public void ConnectedIdle_FastPrimaryNegative_StartsWest()
+        {
+            AssertFastStartSendsDirection(
+                FramingWireProtocol.AxisPrimary,
+                FramingWireProtocol.DirectionNegative,
+                Lx200Commands.MoveWest);
+        }
+
+        [Fact]
+        public void ConnectedIdle_FastSecondaryPositive_StartsNorth()
+        {
+            AssertFastStartSendsDirection(
+                FramingWireProtocol.AxisSecondary,
+                FramingWireProtocol.DirectionPositive,
+                Lx200Commands.MoveNorth);
+        }
+
+        [Fact]
+        public void ConnectedIdle_FastSecondaryNegative_StartsSouth()
+        {
+            AssertFastStartSendsDirection(
+                FramingWireProtocol.AxisSecondary,
+                FramingWireProtocol.DirectionNegative,
+                Lx200Commands.MoveSouth);
+        }
+
+        [Fact]
+        public void ConnectedIdle_FinePrimaryPositive_RemainsRejected()
+        {
+            using (var context = new DriverTestContext())
+            {
+                bool accepted =
+                    InvokeTryStartFraming(
+                        context.Reflection,
+                        new FramingStartWireMessage(
+                            FramingWireProtocol.ProtocolVersion,
+                            FramingWireProtocol.StartKind,
+                            "Framing-fine-rejection-test-session",
+                            FramingWireProtocol.AxisPrimary,
+                            FramingWireProtocol.DirectionPositive,
+                            FramingWireProtocol.SpeedFine));
+
+                Assert.False(accepted);
+                Assert.Empty(context.Fake.Commands);
+            }
+        }
+
+        private static void AssertFastStartSendsDirection(
+            string axis,
+            string direction,
+            string expectedDirectionCommand)
+        {
+            using (var context = new DriverTestContext())
+            {
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    Lx200Commands.SelectFindSpeed);
+
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    expectedDirectionCommand);
+
+                bool accepted =
+                    InvokeTryStartFraming(
+                        context.Reflection,
+                        CreateFastStartMessage(
+                            axis,
+                            direction));
+
+                Assert.True(accepted);
+
+                Assert.Collection(
+                    context.Fake.Commands,
+                    command => Assert.Equal(
+                        Lx200Commands.SelectFindSpeed,
+                        command),
+                    command => Assert.Equal(
+                        expectedDirectionCommand,
+                        command));
+            }
+        }
         private static FramingStartWireMessage
             CreateFastStartMessage()
+        {
+            return
+                CreateFastStartMessage(
+                    FramingWireProtocol.AxisPrimary,
+                    FramingWireProtocol.DirectionPositive);
+        }
+
+        private static FramingStartWireMessage
+            CreateFastStartMessage(
+                string axis,
+                string direction)
         {
             return
                 new FramingStartWireMessage(
                     FramingWireProtocol.ProtocolVersion,
                     FramingWireProtocol.StartKind,
                     "FC-4B0-test-session",
-                    FramingWireProtocol.AxisPrimary,
-                    FramingWireProtocol.DirectionPositive,
+                    axis,
+                    direction,
                     FramingWireProtocol.SpeedFast);
         }
 

@@ -2410,12 +2410,37 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         return false;
                     }
 
-                    // FC-4B0 intentionally enables only the already-defined
-                    // FAST / primary-positive path. FINE remains unselected
-                    // until its real hardware speed is verified.
-                    if (message.Speed != FramingWireProtocol.SpeedFast ||
-                        message.Axis != FramingWireProtocol.AxisPrimary ||
-                        message.Direction != FramingWireProtocol.DirectionPositive)
+                    // FAST is the only Framing speed enabled until FINE is
+                    // verified on real hardware.
+                    if (message.Speed != FramingWireProtocol.SpeedFast)
+                    {
+                        return false;
+                    }
+
+                    bool isPrimary =
+                        message.Axis ==
+                            FramingWireProtocol.AxisPrimary;
+
+                    bool isSecondary =
+                        message.Axis ==
+                            FramingWireProtocol.AxisSecondary;
+
+                    if (!isPrimary &&
+                        !isSecondary)
+                    {
+                        return false;
+                    }
+
+                    bool isPositive =
+                        message.Direction ==
+                            FramingWireProtocol.DirectionPositive;
+
+                    bool isNegative =
+                        message.Direction ==
+                            FramingWireProtocol.DirectionNegative;
+
+                    if (!isPositive &&
+                        !isNegative)
                     {
                         return false;
                     }
@@ -2431,7 +2456,28 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     raiseSupportStatusChanged =
                         true;
 
-                    protocol.MoveEast();
+                    if (isPrimary)
+                    {
+                        if (isPositive)
+                        {
+                            protocol.MoveEast();
+                        }
+                        else
+                        {
+                            protocol.MoveWest();
+                        }
+                    }
+                    else
+                    {
+                        if (isPositive)
+                        {
+                            protocol.MoveNorth();
+                        }
+                        else
+                        {
+                            protocol.MoveSouth();
+                        }
+                    }
 
                     return true;
                 }
