@@ -91,7 +91,7 @@ namespace MTS3.Ascom.Center.Tests
 
         [Fact]
         public void
-            MouseDown_UsesDirectionalStartForArrowsButPreservesLegacyPrimaryPositive()
+            MouseDown_UsesDirectionalStartOnly()
         {
             string source =
                 File.ReadAllText(
@@ -102,22 +102,17 @@ namespace MTS3.Ascom.Center.Tests
                     source,
                     "private async void OnFramingPreviewMouseLeftButtonDown(");
 
-            Assert.Contains(
-                "ReferenceEquals(",
-                method,
-                StringComparison.Ordinal);
-
-            Assert.Contains(
-                "pressedButton",
-                method,
-                StringComparison.Ordinal);
-
-            Assert.Contains(
+            Assert.DoesNotContain(
                 "FramingPositiveButton",
                 method,
                 StringComparison.Ordinal);
 
-            Assert.True(
+            Assert.DoesNotContain(
+                "useLegacyStart",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.False(
                 Regex.IsMatch(
                     method,
                     @"TryStartSessionAsync\s*" +
@@ -125,7 +120,7 @@ namespace MTS3.Ascom.Center.Tests
                     @"cancellation\.Token\s*" +
                     @"\)",
                     RegexOptions.CultureInvariant),
-                "Legacy Primary+ START wrapper must remain available.");
+                "Center GUI must not use the legacy parameterless START wrapper.");
 
             Assert.True(
                 Regex.IsMatch(
@@ -137,7 +132,7 @@ namespace MTS3.Ascom.Center.Tests
                     @"cancellation\.Token\s*" +
                     @"\)",
                     RegexOptions.CultureInvariant),
-                "Tagged arrows must use the directional START overload.");
+                "All Framing arrow presses must use directional START.");
         }
 
         private static string ExtractMethod(

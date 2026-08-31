@@ -94,7 +94,7 @@ namespace MTS3.Ascom.Center.Tests
                             string.Equals(
                                 (string)element.Attribute(
                                     xaml + "Name"),
-                                "FramingPositiveButton",
+                                "FramingUpButton",
                                 StringComparison.Ordinal));
 
             Assert.NotNull(

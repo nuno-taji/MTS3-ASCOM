@@ -160,7 +160,7 @@ namespace MTS3.Ascom.Center.Tests
                     rootGrid,
                     presentation + "Button",
                     xaml,
-                    "FramingPositiveButton");
+                    "FramingUpButton");
 
             Assert.False(
                 IsDescendantOf(

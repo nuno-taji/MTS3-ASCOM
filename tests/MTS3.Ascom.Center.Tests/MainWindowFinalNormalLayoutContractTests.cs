@@ -137,13 +137,13 @@ namespace MTS3.Ascom.Center.Tests
                 RequireNamedElement(
                     document,
                     "Button",
-                    "FramingPositiveButton");
+                    "FramingUpButton");
 
             Assert.True(
                 IsDescendantOf(
                     framingButton,
                     framingCard),
-                "FramingPositiveButton must remain inside FramingCardBorder.");
+                "FramingUpButton must remain inside FramingCardBorder.");
 
             Assert.Contains(
                 framingCard
@@ -157,9 +157,75 @@ namespace MTS3.Ascom.Center.Tests
                         StringComparison.Ordinal));
 
             Assert.Equal(
-                "Press & Hold: Primary + (FAST)",
+                "↑",
                 (string?)framingButton.Attribute(
                     "Content"));
+        }
+
+        [Fact]
+        public void
+            MainWindow_FramingUsesCompactTwoColumnLayoutWithoutLegacyPrimaryButton()
+        {
+            XDocument document =
+                LoadMainWindow();
+
+            XElement window =
+                Assert.IsType<XElement>(
+                    document.Root);
+
+            XElement compactGrid =
+                RequireNamedElement(
+                    document,
+                    "Grid",
+                    "FramingCompactGrid");
+
+            XElement modePanel =
+                RequireNamedElement(
+                    document,
+                    "StackPanel",
+                    "FramingModePanel");
+
+            XElement arrowGrid =
+                RequireNamedElement(
+                    document,
+                    "Grid",
+                    "FramingArrowScaffoldGrid");
+
+            Assert.True(
+                IsDescendantOf(
+                    modePanel,
+                    compactGrid),
+                "Framing mode controls must live in the compact grid.");
+
+            Assert.True(
+                IsDescendantOf(
+                    arrowGrid,
+                    compactGrid),
+                "Framing arrows must live in the compact grid.");
+
+            Assert.Equal(
+                "0",
+                (string?)modePanel.Attribute(
+                    "Grid.Column"));
+
+            Assert.Equal(
+                "1",
+                (string?)arrowGrid.Attribute(
+                    "Grid.Column"));
+
+            Assert.Equal(
+                "720",
+                (string?)window.Attribute(
+                    "Height"));
+
+            Assert.DoesNotContain(
+                document.Descendants(),
+                element =>
+                    string.Equals(
+                        (string?)element.Attribute(
+                            Xaml + "Name"),
+                        "FramingPositiveButton",
+                        StringComparison.Ordinal));
         }
 
         [Fact]

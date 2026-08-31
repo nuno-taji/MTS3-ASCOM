@@ -73,7 +73,7 @@ namespace MTS3.Ascom.Center.Tests
 
             XmlNode framingButton =
                 framingCard.SelectSingleNode(
-                    ".//*[@x:Name='FramingPositiveButton']",
+                    ".//*[@x:Name='FramingUpButton']",
                     namespaceManager);
 
             Assert.NotNull(

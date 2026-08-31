@@ -83,7 +83,7 @@ namespace MTS3.Ascom.Center.Tests
                 RequireNamedElement(
                     document,
                     "Button",
-                    "FramingPositiveButton");
+                    "FramingUpButton");
 
             XElement refresh =
                 RequireNamedElement(

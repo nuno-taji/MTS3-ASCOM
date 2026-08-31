@@ -426,44 +426,33 @@ namespace MTS3.Ascom.Center
                 return;
             }
 
-            bool useLegacyStart =
-                ReferenceEquals(
-                    pressedButton,
-                    FramingPositiveButton);
+            string arrowName =
+                pressedButton.Tag as string;
 
-            string axis =
-                string.Empty;
+            FramingArrowDirection arrow;
 
-            string direction =
-                string.Empty;
-
-            if (!useLegacyStart)
+            if (
+                string.IsNullOrWhiteSpace(arrowName) ||
+                !Enum.TryParse(
+                    arrowName,
+                    false,
+                    out arrow) ||
+                !Enum.IsDefined(
+                    typeof(FramingArrowDirection),
+                    arrow))
             {
-                string arrowName =
-                    pressedButton.Tag as string;
-
-                FramingArrowDirection arrow;
-
-                if (
-                    string.IsNullOrWhiteSpace(arrowName) ||
-                    !Enum.TryParse(
-                        arrowName,
-                        false,
-                        out arrow) ||
-                    !Enum.IsDefined(
-                        typeof(FramingArrowDirection),
-                        arrow))
-                {
-                    return;
-                }
-
-                ResolveFramingWireDirection(
-                    framingDisplayMode,
-                    cameraClockwiseDegrees,
-                    arrow,
-                    out axis,
-                    out direction);
+                return;
             }
+
+            string axis;
+            string direction;
+
+            ResolveFramingWireDirection(
+                framingDisplayMode,
+                cameraClockwiseDegrees,
+                arrow,
+                out axis,
+                out direction);
 
             if (!pressedButton.CaptureMouse())
             {
@@ -485,20 +474,11 @@ namespace MTS3.Ascom.Center
             {
                 bool started;
 
-                if (useLegacyStart)
-                {
-                    started =
-                        await framingClient.TryStartSessionAsync(
-                            cancellation.Token);
-                }
-                else
-                {
-                    started =
-                        await framingClient.TryStartSessionAsync(
-                            axis,
-                            direction,
-                            cancellation.Token);
-                }
+                started =
+                    await framingClient.TryStartSessionAsync(
+                        axis,
+                        direction,
+                        cancellation.Token);
 
                 if (!started)
                 {

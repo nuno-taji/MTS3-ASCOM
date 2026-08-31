@@ -236,7 +236,7 @@ namespace MTS3.Ascom.Center.Tests
                 RequireNamedElement(
                     document,
                     "Button",
-                    "FramingPositiveButton");
+                    "FramingUpButton");
 
             Assert.True(
                 IsDescendantOf(
@@ -254,7 +254,7 @@ namespace MTS3.Ascom.Center.Tests
                     "Background"));
 
             Assert.Equal(
-                "Press & Hold: Primary + (FAST)",
+                "↑",
                 (string?)button.Attribute(
                     "Content"));
         }
