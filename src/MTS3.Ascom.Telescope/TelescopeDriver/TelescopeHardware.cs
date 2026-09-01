@@ -1216,6 +1216,18 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
         }
 
+        private static Version GetDriverReleaseVersion()
+        {
+            System.Reflection.AssemblyInformationalVersionAttribute versionAttribute =
+                (System.Reflection.AssemblyInformationalVersionAttribute)
+                    Attribute.GetCustomAttribute(
+                        System.Reflection.Assembly.GetExecutingAssembly(),
+                        typeof(System.Reflection.AssemblyInformationalVersionAttribute));
+
+            return new Version(
+                versionAttribute.InformationalVersion);
+        }
+
         /// <summary>
         /// Descriptive and version information about this ASCOM driver.
         /// </summary>
@@ -1223,14 +1235,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                Version version = System.Reflection.Assembly
-                    .GetExecutingAssembly()
-                    .GetName()
-                    .Version;
+                Version version =
+                    GetDriverReleaseVersion();
 
                 string driverInfo =
                     $"ASCOM telescope driver for the MTS-3 controller. " +
-                    $"Version: {version.Major}.{version.Minor}";
+                    $"Version: {version}";
 
                 LogMessage("DriverInfo Get", driverInfo);
                 return driverInfo;
@@ -1244,8 +1254,12 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             get
             {
-                Version version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-                string driverVersion = $"{version.Major}.{version.Minor}";
+                Version version =
+                    GetDriverReleaseVersion();
+
+                string driverVersion =
+                    $"{version.Major}.{version.Minor}";
+
                 LogMessage("DriverVersion Get", driverVersion);
                 return driverVersion;
             }
