@@ -16,6 +16,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -35,6 +36,7 @@ namespace ASCOM.LocalServer
 
         private static uint mainThreadId; // Stores the main thread's thread id.
         private static bool startedByCOM; // True if server started by COM (-embedding)
+        private static bool centerAutoLaunchHandled;
         private static int driversInUseCount; // Keeps a count on the total number of objects alive.
         private static int serverLockCount; // Keeps a lock count on this application.
         private static ArrayList driverTypes; // Served COM object types
@@ -48,6 +50,125 @@ namespace ASCOM.LocalServer
         #endregion
 
         #region Local Server entry point (main)
+
+        private static bool TryBeginCenterAutoLaunch(
+            bool connected)
+        {
+            if (!connected)
+            {
+                return false;
+            }
+
+            lock (lockObject)
+            {
+                if (centerAutoLaunchHandled)
+                {
+                    return false;
+                }
+
+                centerAutoLaunchHandled = true;
+                return true;
+            }
+        }
+
+        private static void HandleHardwareConnectionChanged(
+            bool connected)
+        {
+            if (!TryBeginCenterAutoLaunch(
+                    connected))
+            {
+                return;
+            }
+
+            TryLaunchCenter();
+        }
+
+        private static void TryLaunchCenter()
+        {
+            try
+            {
+                int currentSessionId;
+
+                using (Process currentProcess =
+                    Process.GetCurrentProcess())
+                {
+                    currentSessionId =
+                        currentProcess.SessionId;
+                }
+
+                Process[] centerProcesses =
+                    Process.GetProcessesByName(
+                        "MTS3.Ascom.Center");
+
+                try
+                {
+                    foreach (Process centerProcess in centerProcesses)
+                    {
+                        if (centerProcess.SessionId == currentSessionId)
+                        {
+                            TL.LogMessage(
+                                "CenterAutoLaunch",
+                                "Center is already running in this Windows session.");
+
+                            return;
+                        }
+                    }
+                }
+                finally
+                {
+                    foreach (Process centerProcess in centerProcesses)
+                    {
+                        centerProcess.Dispose();
+                    }
+                }
+
+                string centerPath =
+                    Path.Combine(
+                        Application.StartupPath,
+                        "MTS3.Ascom.Center.exe");
+
+                if (!File.Exists(
+                        centerPath))
+                {
+                    TL.LogMessage(
+                        "CenterAutoLaunch",
+                        $"Center executable was not found: {centerPath}");
+
+                    return;
+                }
+
+                ProcessStartInfo processStartInfo =
+                    new ProcessStartInfo
+                    {
+                        FileName = centerPath,
+                        WorkingDirectory = Application.StartupPath
+                    };
+
+                using (Process startedCenter =
+                    Process.Start(
+                        processStartInfo))
+                {
+                }
+
+                TL.LogMessage(
+                    "CenterAutoLaunch",
+                    $"Started Center: {centerPath}");
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    TL.LogMessageCrLf(
+                        "CenterAutoLaunch",
+                        $"Center auto-launch failed. " +
+                        $"ASCOM operation will continue normally.\r\n{ex}");
+                }
+                catch
+                {
+                    // Center auto-launch is optional and must remain fail-open.
+                }
+            }
+        }
 
         /// <summary>
         /// Creates the process-owned Framing control bridge for the
@@ -573,6 +694,9 @@ namespace ASCOM.LocalServer
                     null;
             }
 
+            HardwareSupportDiagnosticEvents.HardwareConnectionChanged +=
+                HandleHardwareConnectionChanged;
+
             // Register the class factories of the served objects
             TL.LogMessage("Main", $"Registering class factories");
             bool registrationSucceeded;
@@ -701,6 +825,9 @@ namespace ASCOM.LocalServer
             }
             finally
             {
+                HardwareSupportDiagnosticEvents.HardwareConnectionChanged -=
+                    HandleHardwareConnectionChanged;
+
                 DisposeFramingControlResources(
                     framingBridge,
                     framingProgressTimer,
