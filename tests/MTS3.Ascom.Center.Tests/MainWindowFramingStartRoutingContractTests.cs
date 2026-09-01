@@ -56,7 +56,7 @@ namespace MTS3.Ascom.Center.Tests
                 method,
                 StringComparison.Ordinal);
 
-            Assert.Contains(
+            Assert.DoesNotContain(
                 "framingDisplayMode",
                 method,
                 StringComparison.Ordinal);

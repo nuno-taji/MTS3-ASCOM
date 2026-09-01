@@ -279,30 +279,12 @@
                              Text="FAST" />
                 </Border>
 
-                <StackPanel x:Name="FramingDisplayModePanel"
-                            Margin="0,8,0,0"
-                            HorizontalAlignment="Left"
-                            Orientation="Horizontal">
-                  <Button x:Name="FramingFrameButton"
-                          Style="{DynamicResource CenterButtonStyle}"
-                          MinWidth="72"
-                          Padding="10,5"
-                          Content="FRAME"
-                          Tag="Frame"
-                          Click="OnFramingDisplayModeButtonClick"
-                          Focusable="False" />
-
-                  <Button x:Name="FramingStarButton"
-                          Style="{DynamicResource CenterButtonStyle}"
-                          MinWidth="72"
-                          Margin="6,0,0,0"
-                          Padding="10,5"
-                          Content="STAR"
-                          Tag="Star"
-                          Click="OnFramingDisplayModeButtonClick"
-                          Focusable="False" />
-                </StackPanel>
-
+                <TextBlock x:Name="FramingTargetDirectionHintTextBlock"
+                           Margin="0,8,0,0"
+                           FontSize="11"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="矢印方向へ画像上の対象を移動"
+                           TextWrapping="Wrap" />
                 <TextBlock Margin="0,7,0,0"
                            FontSize="11"
                            Foreground="{DynamicResource CenterTextSecondaryBrush}"

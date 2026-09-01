@@ -2,12 +2,6 @@ using System;
 
 namespace MTS3.Ascom.Center
 {
-    internal enum FramingDisplayMode
-    {
-        Frame,
-        Star
-    }
-
     internal enum FramingArrowDirection
     {
         Up,
@@ -27,31 +21,16 @@ namespace MTS3.Ascom.Center
     internal static class FramingDirectionMapper
     {
         internal static FramingSkyDirection MapMountSkyDirection(
-            FramingDisplayMode mode,
             int cameraClockwiseDegrees,
             FramingArrowDirection arrow)
         {
-            FramingSkyDirection frameDirection =
-                MapFrameDirection(
+            return Opposite(
+                MapImageSkyDirection(
                     cameraClockwiseDegrees,
-                    arrow);
-
-            switch (mode)
-            {
-                case FramingDisplayMode.Frame:
-                    return frameDirection;
-
-                case FramingDisplayMode.Star:
-                    return Opposite(
-                        frameDirection);
-
-                default:
-                    throw new ArgumentOutOfRangeException(
-                        nameof(mode));
-            }
+                    arrow));
         }
 
-        private static FramingSkyDirection MapFrameDirection(
+        private static FramingSkyDirection MapImageSkyDirection(
             int cameraClockwiseDegrees,
             FramingArrowDirection arrow)
         {

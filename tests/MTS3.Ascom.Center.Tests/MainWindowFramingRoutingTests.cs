@@ -9,32 +9,27 @@ namespace MTS3.Ascom.Center.Tests
     {
         [Theory]
         [InlineData(
-            "Frame",
             0,
             "Up",
             FramingWireProtocol.AxisSecondary,
-            FramingWireProtocol.DirectionPositive)]
+            FramingWireProtocol.DirectionNegative)]
         [InlineData(
-            "Frame",
             90,
             "Up",
             FramingWireProtocol.AxisPrimary,
-            FramingWireProtocol.DirectionNegative)]
-        [InlineData(
-            "Star",
-            0,
-            "Right",
-            FramingWireProtocol.AxisPrimary,
             FramingWireProtocol.DirectionPositive)]
         [InlineData(
-            "Star",
+            180,
+            "Right",
+            FramingWireProtocol.AxisPrimary,
+            FramingWireProtocol.DirectionNegative)]
+        [InlineData(
             270,
             "Left",
             FramingWireProtocol.AxisSecondary,
             FramingWireProtocol.DirectionPositive)]
         public void
-            Selection_ComposesScreenAndWireDirectionMappers(
-                string mode,
+            TargetSelection_ComposesScreenAndWireDirectionMappers(
                 int cameraClockwiseDegrees,
                 string arrow,
                 string expectedAxis,
@@ -48,12 +43,6 @@ namespace MTS3.Ascom.Center.Tests
                 Assert.IsAssignableFrom<Type>(
                     assembly.GetType(
                         "MTS3.Ascom.Center.MainWindow",
-                        false));
-
-            Type modeType =
-                Assert.IsAssignableFrom<Type>(
-                    assembly.GetType(
-                        "MTS3.Ascom.Center.FramingDisplayMode",
                         false));
 
             Type arrowType =
@@ -70,10 +59,12 @@ namespace MTS3.Ascom.Center.Tests
                         BindingFlags.Public |
                         BindingFlags.NonPublic));
 
-            object modeValue =
-                Enum.Parse(
-                    modeType,
-                    mode);
+            ParameterInfo[] parameters =
+                method.GetParameters();
+
+            Assert.Equal(
+                4,
+                parameters.Length);
 
             object arrowValue =
                 Enum.Parse(
@@ -82,7 +73,6 @@ namespace MTS3.Ascom.Center.Tests
 
             object?[] arguments =
             {
-                modeValue,
                 cameraClockwiseDegrees,
                 arrowValue,
                 null,
@@ -96,12 +86,12 @@ namespace MTS3.Ascom.Center.Tests
             Assert.Equal(
                 expectedAxis,
                 Assert.IsType<string>(
-                    arguments[3]));
+                    arguments[2]));
 
             Assert.Equal(
                 expectedDirection,
                 Assert.IsType<string>(
-                    arguments[4]));
+                    arguments[3]));
         }
     }
 }

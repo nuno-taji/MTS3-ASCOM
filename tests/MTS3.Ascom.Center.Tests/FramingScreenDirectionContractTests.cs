@@ -7,96 +7,82 @@ namespace MTS3.Ascom.Center.Tests
     public sealed class FramingScreenDirectionContractTests
     {
         [Fact]
-        public void Frame_MapsScreenArrowsThroughClockwiseCameraOrientation()
+        public void
+            Target_MapsScreenArrowsThroughClockwiseCameraOrientation()
         {
-            AssertMapping("Frame", 0,   "Up",    "North");
-            AssertMapping("Frame", 0,   "Right", "West");
-            AssertMapping("Frame", 0,   "Down",  "South");
-            AssertMapping("Frame", 0,   "Left",  "East");
+            Assembly assembly =
+                Assembly.Load(
+                    "MTS3.Ascom.Center");
 
-            AssertMapping("Frame", 90,  "Up",    "West");
-            AssertMapping("Frame", 90,  "Right", "South");
-            AssertMapping("Frame", 90,  "Down",  "East");
-            AssertMapping("Frame", 90,  "Left",  "North");
+            Assert.Null(
+                assembly.GetType(
+                    "MTS3.Ascom.Center.FramingDisplayMode",
+                    false));
 
-            AssertMapping("Frame", 180, "Up",    "South");
-            AssertMapping("Frame", 180, "Right", "East");
-            AssertMapping("Frame", 180, "Down",  "North");
-            AssertMapping("Frame", 180, "Left",  "West");
+            AssertMapping(0,   "Up",    "South");
+            AssertMapping(0,   "Right", "East");
+            AssertMapping(0,   "Down",  "North");
+            AssertMapping(0,   "Left",  "West");
 
-            AssertMapping("Frame", 270, "Up",    "East");
-            AssertMapping("Frame", 270, "Right", "North");
-            AssertMapping("Frame", 270, "Down",  "West");
-            AssertMapping("Frame", 270, "Left",  "South");
-        }
+            AssertMapping(90,  "Up",    "East");
+            AssertMapping(90,  "Right", "North");
+            AssertMapping(90,  "Down",  "West");
+            AssertMapping(90,  "Left",  "South");
 
-        [Fact]
-        public void Star_UsesOppositeMountDirectionFromFrame()
-        {
-            AssertMapping("Star", 0,   "Up",    "South");
-            AssertMapping("Star", 0,   "Right", "East");
-            AssertMapping("Star", 0,   "Down",  "North");
-            AssertMapping("Star", 0,   "Left",  "West");
+            AssertMapping(180, "Up",    "North");
+            AssertMapping(180, "Right", "West");
+            AssertMapping(180, "Down",  "South");
+            AssertMapping(180, "Left",  "East");
 
-            AssertMapping("Star", 90,  "Up",    "East");
-            AssertMapping("Star", 90,  "Right", "North");
-            AssertMapping("Star", 90,  "Down",  "West");
-            AssertMapping("Star", 90,  "Left",  "South");
-
-            AssertMapping("Star", 180, "Up",    "North");
-            AssertMapping("Star", 180, "Right", "West");
-            AssertMapping("Star", 180, "Down",  "South");
-            AssertMapping("Star", 180, "Left",  "East");
-
-            AssertMapping("Star", 270, "Up",    "West");
-            AssertMapping("Star", 270, "Right", "South");
-            AssertMapping("Star", 270, "Down",  "East");
-            AssertMapping("Star", 270, "Left",  "North");
+            AssertMapping(270, "Up",    "West");
+            AssertMapping(270, "Right", "South");
+            AssertMapping(270, "Down",  "East");
+            AssertMapping(270, "Left",  "North");
         }
 
         private static void AssertMapping(
-            string mode,
             int cameraClockwiseDegrees,
             string arrow,
             string expectedSkyDirection)
         {
             Assembly assembly =
-                Assembly.Load("MTS3.Ascom.Center");
+                Assembly.Load(
+                    "MTS3.Ascom.Center");
 
             Type mapperType =
-                assembly.GetType(
-                    "MTS3.Ascom.Center.FramingDirectionMapper",
-                    false);
-
-            Assert.True(
-                mapperType != null,
-                "Expected pure FramingDirectionMapper is not implemented yet.");
-
-            Type modeType =
-                assembly.GetType(
-                    "MTS3.Ascom.Center.FramingDisplayMode",
-                    true);
+                Assert.IsAssignableFrom<Type>(
+                    assembly.GetType(
+                        "MTS3.Ascom.Center.FramingDirectionMapper",
+                        false));
 
             Type arrowType =
-                assembly.GetType(
-                    "MTS3.Ascom.Center.FramingArrowDirection",
-                    true);
+                Assert.IsAssignableFrom<Type>(
+                    assembly.GetType(
+                        "MTS3.Ascom.Center.FramingArrowDirection",
+                        false));
 
             MethodInfo method =
-                mapperType.GetMethod(
-                    "MapMountSkyDirection",
-                    BindingFlags.Static |
-                    BindingFlags.Public |
-                    BindingFlags.NonPublic);
+                Assert.IsAssignableFrom<MethodInfo>(
+                    mapperType.GetMethod(
+                        "MapMountSkyDirection",
+                        BindingFlags.Static |
+                        BindingFlags.Public |
+                        BindingFlags.NonPublic));
 
-            Assert.True(
-                method != null,
-                "Expected MapMountSkyDirection method is not implemented yet.");
+            ParameterInfo[] parameters =
+                method.GetParameters();
 
-            object modeValue =
-                Enum.Parse(
-                    modeType,
-                    mode);
+            Assert.Equal(
+                2,
+                parameters.Length);
+
+            Assert.Equal(
+                typeof(int),
+                parameters[0].ParameterType);
+
+            Assert.Equal(
+                arrowType,
+                parameters[1].ParameterType);
 
             object arrowValue =
                 Enum.Parse(
@@ -108,7 +94,6 @@ namespace MTS3.Ascom.Center.Tests
                     null,
                     new object[]
                     {
-                        modeValue,
                         cameraClockwiseDegrees,
                         arrowValue
                     });

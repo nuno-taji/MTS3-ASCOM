@@ -26,8 +26,6 @@ namespace MTS3.Ascom.Center
         private readonly CenterFramingClient framingClient;
         private readonly DispatcherTimer framingHeartbeatTimer;
         private CancellationTokenSource framingStartCancellation;
-        private FramingDisplayMode framingDisplayMode =
-            FramingDisplayMode.Frame;
         private int cameraClockwiseDegrees = 0;
         private Button framingCapturedButton;
         private bool framingPressHeld;
@@ -42,7 +40,6 @@ namespace MTS3.Ascom.Center
 
             UpdateCurrentThemeText();
             UpdateFramingCameraVisual();
-            UpdateFramingDisplayModeVisual();
 
             int sessionId;
 
@@ -81,7 +78,6 @@ namespace MTS3.Ascom.Center
         }
 
         internal static void ResolveFramingWireDirection(
-            FramingDisplayMode mode,
             int cameraClockwiseDegrees,
             FramingArrowDirection arrow,
             out string axis,
@@ -89,7 +85,6 @@ namespace MTS3.Ascom.Center
         {
             FramingSkyDirection skyDirection =
                 FramingDirectionMapper.MapMountSkyDirection(
-                    mode,
                     cameraClockwiseDegrees,
                     arrow);
 
@@ -128,36 +123,6 @@ namespace MTS3.Ascom.Center
                 cameraClockwiseDegrees;
         }
 
-        private void UpdateFramingDisplayModeVisual()
-        {
-            bool frameSelected =
-                framingDisplayMode ==
-                FramingDisplayMode.Frame;
-
-            FramingFrameButton.SetResourceReference(
-                Control.BorderBrushProperty,
-                frameSelected
-                    ? "CenterAccentBrush"
-                    : "CenterBorderBrush");
-
-            FramingFrameButton.SetResourceReference(
-                Control.ForegroundProperty,
-                frameSelected
-                    ? "CenterAccentBrush"
-                    : "CenterTextPrimaryBrush");
-
-            FramingStarButton.SetResourceReference(
-                Control.BorderBrushProperty,
-                frameSelected
-                    ? "CenterBorderBrush"
-                    : "CenterAccentBrush");
-
-            FramingStarButton.SetResourceReference(
-                Control.ForegroundProperty,
-                frameSelected
-                    ? "CenterTextPrimaryBrush"
-                    : "CenterAccentBrush");
-        }
         private void UpdateCurrentThemeText()
         {
             if (!(Application.Current is App app))
@@ -171,48 +136,6 @@ namespace MTS3.Ascom.Center
             CurrentThemeTextBlock.Text =
                 GetThemeDisplayName(
                     app.CurrentTheme);
-        }
-
-        private void OnFramingDisplayModeButtonClick(
-            object sender,
-            RoutedEventArgs e)
-        {
-            if (
-                framingPressHeld ||
-                framingSessionActive ||
-                framingStopPending ||
-                framingStartCancellation != null)
-            {
-                return;
-            }
-
-            if (!(sender is Button button))
-            {
-                return;
-            }
-
-            string modeName =
-                button.Tag as string;
-
-            FramingDisplayMode mode;
-
-            if (
-                string.IsNullOrWhiteSpace(modeName) ||
-                !Enum.TryParse(
-                    modeName,
-                    false,
-                    out mode) ||
-                !Enum.IsDefined(
-                    typeof(FramingDisplayMode),
-                    mode))
-            {
-                return;
-            }
-
-            framingDisplayMode =
-                mode;
-
-            UpdateFramingDisplayModeVisual();
         }
 
         private void OnFramingCameraClick(
@@ -448,7 +371,6 @@ namespace MTS3.Ascom.Center
             string direction;
 
             ResolveFramingWireDirection(
-                framingDisplayMode,
                 cameraClockwiseDegrees,
                 arrow,
                 out axis,
