@@ -52,9 +52,23 @@ namespace MTS3.Ascom.Center
                     cancellationToken);
         }
 
+        internal Task<bool> TryStartSessionAsync(
+            string axis,
+            string direction,
+            CancellationToken cancellationToken)
+        {
+            return
+                TryStartSessionAsync(
+                    axis,
+                    direction,
+                    FramingWireProtocol.SpeedFast,
+                    cancellationToken);
+        }
+
         internal async Task<bool> TryStartSessionAsync(
             string axis,
             string direction,
+            string speed,
             CancellationToken cancellationToken)
         {
             string sessionId;
@@ -114,7 +128,7 @@ namespace MTS3.Ascom.Center
                         sessionId,
                         axis,
                         direction,
-                        FramingWireProtocol.SpeedFast);
+                        speed);
 
                 await WritePayloadAsync(
                         newClient,

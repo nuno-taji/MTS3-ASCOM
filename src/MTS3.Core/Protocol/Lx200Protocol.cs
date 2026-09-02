@@ -222,6 +222,11 @@ public sealed class Lx200Protocol
         _transport.Send(Lx200Commands.SelectFindSpeed);
     }
 
+    public void SelectCenterSpeed()
+    {
+        _transport.Send(Lx200Commands.SelectCenterSpeed);
+    }
+
     public void ToggleCoordinateFormat()
     {
         _transport.Send(

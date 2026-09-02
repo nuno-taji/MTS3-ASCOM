@@ -91,7 +91,7 @@ namespace MTS3.Ascom.Center.Tests
 
         [Fact]
         public void
-            MouseDown_UsesDirectionalStartOnly()
+            MouseDown_UsesDirectionalStartWithSelectedSpeedOnly()
         {
             string source =
                 File.ReadAllText(
@@ -129,12 +129,86 @@ namespace MTS3.Ascom.Center.Tests
                     @"\(\s*" +
                     @"axis\s*,\s*" +
                     @"direction\s*,\s*" +
+                    @"framingSpeed\s*,\s*" +
                     @"cancellation\.Token\s*" +
                     @"\)",
                     RegexOptions.CultureInvariant),
-                "All Framing arrow presses must use directional START.");
+                "All Framing arrow presses must use directional START with the selected speed.");
+
+            Assert.Contains(
+                "private string framingSpeed =",
+                source,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "FramingWireProtocol.SpeedFast",
+                source,
+                StringComparison.Ordinal);
         }
 
+        [Fact]
+        public void
+            SpeedSelection_ChangesOnlyIdleFramingSpeed()
+        {
+            string source =
+                File.ReadAllText(
+                    FindMainWindowCodeBehind());
+
+            string method =
+                ExtractMethod(
+                    source,
+                    "private void OnFramingSpeedClick(");
+
+            Assert.Contains(
+                "sender is Button button",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "button.Tag as string",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "framingPressHeld",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "framingSessionActive",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "framingStopPending",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "framingStartCancellation != null",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "FramingWireProtocol.SpeedFine",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "FramingWireProtocol.SpeedFast",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "framingSpeed =",
+                method,
+                StringComparison.Ordinal);
+
+            Assert.Contains(
+                "speed.ToUpperInvariant()",
+                method,
+                StringComparison.Ordinal);
+        }
         private static string ExtractMethod(
             string source,
             string signature)

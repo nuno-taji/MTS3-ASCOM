@@ -170,23 +170,39 @@ namespace MTS3.Ascom.Telescope.Tests
         }
 
         [Fact]
-        public void ConnectedIdle_FinePrimaryPositive_RemainsRejected()
+        public void ConnectedIdle_FinePrimaryPositive_SelectsCenterSpeedAndStartsEast()
         {
             using (var context = new DriverTestContext())
             {
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    Lx200Commands.SelectCenterSpeed);
+
+                context.Fake.EnqueueResult(
+                    TransportOperationKind.Send,
+                    Lx200Commands.MoveEast);
+
                 bool accepted =
                     InvokeTryStartFraming(
                         context.Reflection,
                         new FramingStartWireMessage(
                             FramingWireProtocol.ProtocolVersion,
                             FramingWireProtocol.StartKind,
-                            "Framing-fine-rejection-test-session",
+                            "Framing-fine-start-test-session",
                             FramingWireProtocol.AxisPrimary,
                             FramingWireProtocol.DirectionPositive,
                             FramingWireProtocol.SpeedFine));
 
-                Assert.False(accepted);
-                Assert.Empty(context.Fake.Commands);
+                Assert.True(accepted);
+
+                Assert.Collection(
+                    context.Fake.Commands,
+                    command => Assert.Equal(
+                        Lx200Commands.SelectCenterSpeed,
+                        command),
+                    command => Assert.Equal(
+                        Lx200Commands.MoveEast,
+                        command));
             }
         }
 

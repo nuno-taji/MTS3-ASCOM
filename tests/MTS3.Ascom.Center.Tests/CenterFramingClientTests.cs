@@ -14,7 +14,7 @@ namespace MTS3.Ascom.Center.Tests
 
         [Fact]
         public async Task
-            SpecifiedWireDirection_IsSerializedIntoStart()
+            SpecifiedWireDirectionAndFineSpeed_AreSerializedIntoStart()
         {
             System.Reflection.MethodInfo method =
                 Assert.IsAssignableFrom<System.Reflection.MethodInfo>(
@@ -26,6 +26,7 @@ namespace MTS3.Ascom.Center.Tests
                         null,
                         new[]
                         {
+                            typeof(string),
                             typeof(string),
                             typeof(string),
                             typeof(CancellationToken)
@@ -53,6 +54,7 @@ namespace MTS3.Ascom.Center.Tests
                             {
                                 FramingWireProtocol.AxisSecondary,
                                 FramingWireProtocol.DirectionNegative,
+                                FramingWireProtocol.SpeedFine,
                                 CancellationToken.None
                             });
 
@@ -97,7 +99,7 @@ namespace MTS3.Ascom.Center.Tests
                     captured.Start.Direction);
 
                 Assert.Equal(
-                    FramingWireProtocol.SpeedFast,
+                    FramingWireProtocol.SpeedFine,
                     captured.Start.Speed);
             }
         }

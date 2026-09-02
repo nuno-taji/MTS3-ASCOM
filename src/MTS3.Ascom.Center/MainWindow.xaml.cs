@@ -26,6 +26,8 @@ namespace MTS3.Ascom.Center
         private readonly CenterFramingClient framingClient;
         private readonly DispatcherTimer framingHeartbeatTimer;
         private CancellationTokenSource framingStartCancellation;
+        private string framingSpeed =
+            FramingWireProtocol.SpeedFast;
         private int cameraClockwiseDegrees = 0;
         private Button framingCapturedButton;
         private bool framingPressHeld;
@@ -158,6 +160,40 @@ namespace MTS3.Ascom.Center
             UpdateFramingCameraVisual();
         }
 
+        private void OnFramingSpeedClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (
+                framingPressHeld ||
+                framingSessionActive ||
+                framingStopPending ||
+                framingStartCancellation != null)
+            {
+                return;
+            }
+
+            if (!(sender is Button button))
+            {
+                return;
+            }
+
+            string speed =
+                button.Tag as string;
+
+            if (
+                speed != FramingWireProtocol.SpeedFine &&
+                speed != FramingWireProtocol.SpeedFast)
+            {
+                return;
+            }
+
+            framingSpeed =
+                speed;
+
+            FramingSelectedSpeedTextBlock.Text =
+                speed.ToUpperInvariant();
+        }
         private void OnThemeButtonClick(
             object sender,
             RoutedEventArgs e)
@@ -400,6 +436,7 @@ namespace MTS3.Ascom.Center
                     await framingClient.TryStartSessionAsync(
                         axis,
                         direction,
+                        framingSpeed,
                         cancellation.Token);
 
                 if (!started)

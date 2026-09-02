@@ -24,6 +24,8 @@ public static class Lx200Commands
 
     public const string SelectFindSpeed = ":RM#";
 
+    public const string SelectCenterSpeed = ":RC#";
+
     public const string ToggleCoordinateFormat = ":U#";
 
     public const string StopAllMotion = ":Q#";

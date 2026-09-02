@@ -2424,9 +2424,16 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         return false;
                     }
 
-                    // FAST is the only Framing speed enabled until FINE is
-                    // verified on real hardware.
-                    if (message.Speed != FramingWireProtocol.SpeedFast)
+                    bool isFine =
+                        message.Speed ==
+                            FramingWireProtocol.SpeedFine;
+
+                    bool isFast =
+                        message.Speed ==
+                            FramingWireProtocol.SpeedFast;
+
+                    if (!isFine &&
+                        !isFast)
                     {
                         return false;
                     }
@@ -2459,7 +2466,14 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                         return false;
                     }
 
-                    protocol.SelectFindSpeed();
+                    if (isFine)
+                    {
+                        protocol.SelectCenterSpeed();
+                    }
+                    else
+                    {
+                        protocol.SelectFindSpeed();
+                    }
 
                     // Enter Active before the directional command. If that
                     // command fails, physical motion is uncertain, so the

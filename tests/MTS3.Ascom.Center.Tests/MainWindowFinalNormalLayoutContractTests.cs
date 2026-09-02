@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using MTS3.Core.FramingProtocol;
 using Xunit;
 
 namespace MTS3.Ascom.Center.Tests
@@ -365,6 +366,90 @@ namespace MTS3.Ascom.Center.Tests
                 "Theme panel must be the final Normal-mode section.");
         }
 
+        [Fact]
+        public void
+            MainWindow_FramingOffersFineAndFastSpeedSelection()
+        {
+            XDocument document =
+                LoadMainWindow();
+
+            XElement modePanel =
+                RequireNamedElement(
+                    document,
+                    "StackPanel",
+                    "FramingModePanel");
+
+            XElement fineButton =
+                RequireNamedElement(
+                    document,
+                    "Button",
+                    "FramingFineSpeedButton");
+
+            XElement fastButton =
+                RequireNamedElement(
+                    document,
+                    "Button",
+                    "FramingFastSpeedButton");
+
+            XElement selectedSpeed =
+                RequireNamedElement(
+                    document,
+                    "TextBlock",
+                    "FramingSelectedSpeedTextBlock");
+
+            Assert.True(
+                IsDescendantOf(
+                    fineButton,
+                    modePanel),
+                "FINE speed button must live inside FramingModePanel.");
+
+            Assert.True(
+                IsDescendantOf(
+                    fastButton,
+                    modePanel),
+                "FAST speed button must live inside FramingModePanel.");
+
+            Assert.True(
+                IsDescendantOf(
+                    selectedSpeed,
+                    modePanel),
+                "Selected speed display must live inside FramingModePanel.");
+
+            Assert.Equal(
+                "FINE",
+                (string?)fineButton.Attribute(
+                    "Content"));
+
+            Assert.Equal(
+                FramingWireProtocol.SpeedFine,
+                (string?)fineButton.Attribute(
+                    "Tag"));
+
+            Assert.Equal(
+                "OnFramingSpeedClick",
+                (string?)fineButton.Attribute(
+                    "Click"));
+
+            Assert.Equal(
+                "FAST",
+                (string?)fastButton.Attribute(
+                    "Content"));
+
+            Assert.Equal(
+                FramingWireProtocol.SpeedFast,
+                (string?)fastButton.Attribute(
+                    "Tag"));
+
+            Assert.Equal(
+                "OnFramingSpeedClick",
+                (string?)fastButton.Attribute(
+                    "Click"));
+
+            Assert.Equal(
+                "FAST",
+                (string?)selectedSpeed.Attribute(
+                    "Text"));
+        }
         private static XElement RequireContentGrid(
             XDocument document)
         {
