@@ -13,7 +13,7 @@ namespace MTS3.Ascom.Center.Tests
     {
         [Fact]
         public void
-            MainWindow_HasUnifiedMotionRowWithoutRestoringLegacyMotionControl()
+            MainWindow_HasUnifiedMotionStatusTileWithoutRestoringLegacyMotionControl()
         {
             string xamlPath =
                 FindRepositoryFile(
@@ -41,38 +41,39 @@ namespace MTS3.Ascom.Center.Tests
             Assert.NotNull(grid);
 
 
-            XElement motionValue =
+            XElement motionTile =
                 grid
-                    .Descendants()
+                    .Descendants(presentation + "Border")
                     .SingleOrDefault(
                         element =>
                             string.Equals(
                                 (string)element.Attribute(
                                     xaml + "Name"),
-                                "PublicMotionTextBlock",
+                                "StatusMotionTileBorder",
+                                StringComparison.Ordinal));
+
+            Assert.NotNull(motionTile);
+
+            XElement motionValue =
+                motionTile
+                    .Descendants(presentation + "TextBlock")
+                    .SingleOrDefault(
+                        element =>
+                            string.Equals(
+                                (string)element.Attribute(
+                                    xaml + "Name"),
+                                "StatusCardMotionTextBlock",
                                 StringComparison.Ordinal));
 
             Assert.NotNull(motionValue);
-
-            string motionRow =
-                (string)motionValue.Attribute("Grid.Row");
-
-            Assert.False(
-                string.IsNullOrWhiteSpace(
-                    motionRow));
 
             Assert.Equal(
                 "-",
                 (string)motionValue.Attribute("Text"));
 
-            XElement motionGrid =
-                motionValue.Parent;
-
-            Assert.NotNull(motionGrid);
-
             XElement motionLabel =
-                motionGrid
-                    .Elements(presentation + "TextBlock")
+                motionTile
+                    .Descendants(presentation + "TextBlock")
                     .SingleOrDefault(
                         element =>
                             string.Equals(
@@ -81,10 +82,6 @@ namespace MTS3.Ascom.Center.Tests
                                 StringComparison.Ordinal));
 
             Assert.NotNull(motionLabel);
-
-            Assert.Equal(
-                motionRow,
-                (string)motionLabel.Attribute("Grid.Row"));
 
             XElement framingButton =
                 grid
@@ -158,13 +155,13 @@ namespace MTS3.Ascom.Center.Tests
                     StatusWireProtocol.PublicMotionTracking));
 
             Assert.Equal(
-                "GOTO",
+                "Slewing",
                 InvokeFormatter(
                     method,
                     StatusWireProtocol.PublicMotionGoto));
 
             Assert.Equal(
-                "Manual Slew",
+                "Slewing",
                 InvokeFormatter(
                     method,
                     StatusWireProtocol.PublicMotionManualSlew));
@@ -176,7 +173,7 @@ namespace MTS3.Ascom.Center.Tests
                     StatusWireProtocol.PublicMotionFraming));
 
             Assert.Equal(
-                "Stopping...",
+                "Stopping",
                 InvokeFormatter(
                     method,
                     StatusWireProtocol.PublicMotionStopping));
@@ -201,7 +198,7 @@ namespace MTS3.Ascom.Center.Tests
                     codeBehindPath);
 
             Assert.Contains(
-                "PublicMotionTextBlock.Text = \"-\";",
+                "StatusCardMotionTextBlock.Text = \"-\";",
                 codeBehind);
 
             Assert.Contains(

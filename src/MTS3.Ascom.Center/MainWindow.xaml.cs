@@ -42,6 +42,7 @@ namespace MTS3.Ascom.Center
 
             UpdateCurrentThemeText();
             UpdateFramingCameraVisual();
+            UpdateFramingSpeedVisual();
 
             int sessionId;
 
@@ -159,7 +160,6 @@ namespace MTS3.Ascom.Center
 
             UpdateFramingCameraVisual();
         }
-
         private void OnFramingSpeedClick(
             object sender,
             RoutedEventArgs e)
@@ -191,9 +191,66 @@ namespace MTS3.Ascom.Center
             framingSpeed =
                 speed;
 
-            FramingSelectedSpeedTextBlock.Text =
-                speed.ToUpperInvariant();
+            UpdateFramingSpeedVisual();
         }
+
+        private void UpdateFramingSpeedVisual()
+        {
+            ApplyFramingSpeedButtonVisual(
+                FramingFineSpeedButton,
+                framingSpeed ==
+                    FramingWireProtocol.SpeedFine);
+
+            ApplyFramingSpeedButtonVisual(
+                FramingFastSpeedButton,
+                framingSpeed ==
+                    FramingWireProtocol.SpeedFast);
+        }
+
+        private static void ApplyFramingSpeedButtonVisual(
+            Button button,
+            bool selected)
+        {
+            button.FontWeight =
+                selected
+                    ? FontWeights.SemiBold
+                    : FontWeights.Normal;
+
+            button.BorderThickness =
+                selected
+                    ? new Thickness(2)
+                    : new Thickness(1);
+
+            button.Opacity =
+                selected
+                    ? 1.0
+                    : 0.68;
+        }
+
+        private void OnCenterSettingsClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            CenterSettingsPopup.IsOpen =
+                !CenterSettingsPopup.IsOpen;
+        }
+
+        private void OnStatusDiagnosticsClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            StatusDiagnosticsPopup.IsOpen =
+                !StatusDiagnosticsPopup.IsOpen;
+        }
+
+        private void OnFramingHelpClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            FramingHelpPopup.IsOpen =
+                !FramingHelpPopup.IsOpen;
+        }
+
         private void OnThemeButtonClick(
             object sender,
             RoutedEventArgs e)
@@ -335,7 +392,6 @@ namespace MTS3.Ascom.Center
 
                 if (connected)
                 {
-                    DriverValueTextBlock.Text = "Online";
                     UpdateStatusCardDisplay(
                         true,
                         null);
@@ -984,15 +1040,13 @@ namespace MTS3.Ascom.Center
                 ClassifyStatusCardSeverity(
                     statusPipeOnline,
                     message);
-
             StatusCardSeverityTextBlock.Text =
                 FormatStatusCardSeverityLabel(
                     severity);
 
-            StatusCardExplanationTextBlock.Text =
-                FormatStatusCardExplanation(
-                    statusPipeOnline,
-                    message);
+            StatusCardSeverityIconTextBlock.Text =
+                FormatStatusCardSeverityIcon(
+                    severity);
 
             if (!statusPipeOnline ||
                 message == null)
@@ -1000,7 +1054,6 @@ namespace MTS3.Ascom.Center
                 StatusCardClientsTextBlock.Text = "-";
                 StatusCardCommunicationTextBlock.Text = "-";
                 StatusCardMotionTextBlock.Text = "-";
-                CommunicationValueTextBlock.Text = "-";
                 return;
             }
 
@@ -1017,9 +1070,6 @@ namespace MTS3.Ascom.Center
 
             StatusCardCommunicationTextBlock.Text =
                 communicationStatus;
-
-            CommunicationValueTextBlock.Text =
-                communicationStatus;
         }
 
         private static string FormatCommunicationStatus(
@@ -1027,83 +1077,47 @@ namespace MTS3.Ascom.Center
         {
             if (synchronized == true)
             {
-                return "正常";
+                return "OK";
             }
 
             if (synchronized == false)
             {
-                return "エラー";
+                return "Error";
             }
 
             return "-";
         }
+        private static string FormatStatusCardSeverityIcon(
+            string severity)
+        {
+            switch (severity)
+            {
+                case "Normal":
+                    return "✓";
+
+                case "Error":
+                    return "×";
+
+                case "Warning":
+                default:
+                    return "⚠";
+            }
+        }
+
         private static string FormatStatusCardSeverityLabel(
             string severity)
         {
             switch (severity)
             {
                 case "Normal":
-                    return "正常";
+                    return "OK";
 
                 case "Error":
-                    return "エラー";
+                    return "Error";
 
                 case "Warning":
                 default:
-                    return "注意";
-            }
-        }
-
-        private static string FormatStatusCardExplanation(
-            bool statusPipeOnline,
-            StatusWireMessage message)
-        {
-            if (!statusPipeOnline)
-            {
-                return "ドライバーとの状態通信を確認できません。";
-            }
-
-            if (message == null)
-            {
-                return "状態情報を待っています。";
-            }
-
-            if (string.IsNullOrWhiteSpace(
-                    message.ConfiguredComPort))
-            {
-                return "COMポートが設定されていません。";
-            }
-
-            if (!message.CachedHardwareConnected)
-            {
-                return
-                    message.ConnectedAscomClientCount == 0
-                        ? "接続待機中です。"
-                        : "MTS-3に接続できていません。";
-            }
-
-            if (message.CommunicationSynchronized == false)
-            {
-                return "MTS-3との通信でエラーが発生しています。";
-            }
-
-            if (message.CommunicationSynchronized != true)
-            {
-                return "MTS-3との通信状態を確認できません。";
-            }
-
-            switch (message.PublicMotion)
-            {
-                case StatusWireProtocol.PublicMotionTracking:
-                case StatusWireProtocol.PublicMotionGoto:
-                case StatusWireProtocol.PublicMotionManualSlew:
-                case StatusWireProtocol.PublicMotionFraming:
-                case StatusWireProtocol.PublicMotionStopping:
-                    return "正常に使用できます。";
-
-                case StatusWireProtocol.PublicMotionUnknown:
-                default:
-                    return "現在の動作状態を確認できません。";
+                    return "Warning";
             }
         }
         private static string ClassifyStatusCardSeverity(
@@ -1163,53 +1177,31 @@ namespace MTS3.Ascom.Center
                     return "Tracking";
 
                 case StatusWireProtocol.PublicMotionGoto:
-                    return "GOTO";
+                    return "Slewing";
 
                 case StatusWireProtocol.PublicMotionManualSlew:
-                    return "Manual Slew";
+                    return "Slewing";
 
                 case StatusWireProtocol.PublicMotionFraming:
                     return "Framing";
 
                 case StatusWireProtocol.PublicMotionStopping:
-                    return "Stopping...";
+                    return "Stopping";
 
                 case StatusWireProtocol.PublicMotionUnknown:
                 default:
                     return "-";
             }
         }
-
         private void SetOfflineDisplay()
         {
-            DriverValueTextBlock.Text = "Offline";
-            AscomClientsValueTextBlock.Text = "-";
-            ComValueTextBlock.Text = "-";
-            HardwareValueTextBlock.Text = "-";
-            PublicMotionTextBlock.Text = "-";
-
             UpdateStatusCardDisplay(
                 false,
                 null);
         }
-
-        private void ApplyStatus(StatusWireMessage message)
+        private void ApplyStatus(
+            StatusWireMessage message)
         {
-            DriverValueTextBlock.Text = "Online";
-            AscomClientsValueTextBlock.Text =
-                message.ConnectedAscomClientCount.ToString(
-                    CultureInfo.InvariantCulture);
-            ComValueTextBlock.Text =
-                string.IsNullOrWhiteSpace(message.ConfiguredComPort)
-                    ? "-"
-                    : message.ConfiguredComPort;
-            HardwareValueTextBlock.Text =
-                message.CachedHardwareConnected
-                    ? "Connected"
-                    : "Disconnected";
-            PublicMotionTextBlock.Text =
-                FormatPublicMotion(message.PublicMotion);
-
             UpdateStatusCardDisplay(
                 true,
                 message);

@@ -14,10 +14,10 @@ namespace MTS3.Ascom.Center.Tests
             BindingFlags.NonPublic;
 
         [Theory]
-        [InlineData(true, "正常")]
-        [InlineData(false, "エラー")]
+        [InlineData(true, "OK")]
+        [InlineData(false, "Error")]
         public void
-            FormatCommunicationStatus_UsesUserFacingJapanese(
+            FormatCommunicationStatus_UsesEnglishStatusText(
                 bool synchronized,
                 string expected)
         {
@@ -98,7 +98,7 @@ namespace MTS3.Ascom.Center.Tests
                 ExtractMethod(
                     source,
                     "private void UpdateStatusCardDisplay(",
-                    "private static string FormatStatusCardSeverityLabel(");
+                    "private static string FormatCommunicationStatus(");
 
             Assert.Contains(
                 "ClassifyStatusCardSeverity(",
@@ -109,7 +109,7 @@ namespace MTS3.Ascom.Center.Tests
                 updateMethod);
 
             Assert.Contains(
-                "FormatStatusCardExplanation(",
+                "FormatStatusCardSeverityIcon(",
                 updateMethod);
 
             Assert.Contains(
@@ -117,7 +117,7 @@ namespace MTS3.Ascom.Center.Tests
                 updateMethod);
 
             Assert.Contains(
-                "StatusCardExplanationTextBlock.Text",
+                "StatusCardSeverityIconTextBlock.Text",
                 updateMethod);
 
             Assert.Contains(
@@ -129,7 +129,7 @@ namespace MTS3.Ascom.Center.Tests
                 updateMethod);
 
             Assert.Contains(
-                "CommunicationValueTextBlock.Text",
+                "StatusCardCommunicationTextBlock.Text",
                 updateMethod);
 
             Assert.Contains(
@@ -178,7 +178,7 @@ namespace MTS3.Ascom.Center.Tests
                 ExtractMethod(
                     source,
                     "private void SetOfflineDisplay()",
-                    "private void ApplyStatus(StatusWireMessage message)");
+                    "private void ApplyStatus(");
 
             Assert.Contains(
                 "UpdateStatusCardDisplay(",
@@ -195,7 +195,7 @@ namespace MTS3.Ascom.Center.Tests
             string applyMethod =
                 ExtractMethod(
                     source,
-                    "private void ApplyStatus(StatusWireMessage message)",
+                    "private void ApplyStatus(",
                     "\n    }\n}");
 
             Assert.Contains(
@@ -210,14 +210,6 @@ namespace MTS3.Ascom.Center.Tests
                 "message",
                 applyMethod);
 
-            // Existing detailed Motion remains authoritative.
-            Assert.Contains(
-                "PublicMotionTextBlock.Text",
-                applyMethod);
-
-            Assert.Contains(
-                "FormatPublicMotion(message.PublicMotion)",
-                applyMethod);
 
             Assert.DoesNotContain(
                 "message.GotoState",

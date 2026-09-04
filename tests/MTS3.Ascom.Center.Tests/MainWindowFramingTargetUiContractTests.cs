@@ -13,7 +13,7 @@ namespace MTS3.Ascom.Center.Tests
 
         [Fact]
         public void
-            FramingControlSurface_ExplainsTargetMovementWithoutModeSelector()
+            FramingControlSurface_ExplainsTargetMovementThroughHelpPopup()
         {
             XDocument document =
                 XDocument.Load(
@@ -25,22 +25,77 @@ namespace MTS3.Ascom.Center.Tests
                     "Border",
                     "FramingControlSurfaceBorder");
 
-            XElement hint =
+            XElement helpButton =
                 RequireNamedElement(
                     document,
-                    "TextBlock",
-                    "FramingTargetDirectionHintTextBlock");
+                    "Button",
+                    "FramingHelpButton");
+
+            XElement helpPopup =
+                RequireNamedElement(
+                    document,
+                    "Popup",
+                    "FramingHelpPopup");
 
             Assert.True(
                 IsDescendantOf(
-                    hint,
+                    helpButton,
                     controlSurface),
-                "Target-direction explanation must live inside the Framing control surface.");
+                "Framing Help button must live inside the Framing control surface.");
+
+            Assert.True(
+                IsDescendantOf(
+                    helpPopup,
+                    controlSurface),
+                "Framing Help popup must live inside the Framing control surface.");
 
             Assert.Equal(
-                "矢印方向へ画像上の対象を移動",
-                (string?)hint.Attribute(
-                    "Text"));
+                "{Binding ElementName=FramingHelpButton}",
+                (string?)helpPopup.Attribute(
+                    "PlacementTarget"));
+
+            Assert.Equal(
+                "Top",
+                (string?)helpPopup.Attribute(
+                    "Placement"));
+
+            string[] expectedHelpText =
+            {
+                "Framing",
+                "Use the arrows to move the target on the image.",
+                "Hold an arrow to keep moving.",
+                "Camera button rotates the orientation by 90\u00B0."
+            };
+
+            string[] actualHelpText =
+                helpPopup
+                    .Descendants()
+                    .Where(
+                        element =>
+                            element.Name.LocalName ==
+                                "TextBlock")
+                    .Select(
+                        element =>
+                            (string?)element.Attribute(
+                                "Text"))
+                    .Where(
+                        text =>
+                            text != null)
+                    .Cast<string>()
+                    .ToArray();
+
+            Assert.Equal(
+                expectedHelpText,
+                actualHelpText);
+
+            Assert.DoesNotContain(
+                document.Descendants(),
+                element =>
+                    string.Equals(
+                        (string?)element.Attribute(
+                            Xaml + "Name"),
+                        "FramingTargetDirectionHintTextBlock",
+                        StringComparison.Ordinal));
 
             Assert.DoesNotContain(
                 document.Descendants(),
@@ -69,7 +124,6 @@ namespace MTS3.Ascom.Center.Tests
                         "FramingStarButton",
                         StringComparison.Ordinal));
         }
-
         [Fact]
         public void
             MainWindow_HasNoFramingDisplayModeStateOrHandlers()

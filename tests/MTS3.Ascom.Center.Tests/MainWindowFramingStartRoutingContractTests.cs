@@ -205,7 +205,7 @@ namespace MTS3.Ascom.Center.Tests
                 StringComparison.Ordinal);
 
             Assert.Contains(
-                "speed.ToUpperInvariant()",
+                "UpdateFramingSpeedVisual();",
                 method,
                 StringComparison.Ordinal);
         }

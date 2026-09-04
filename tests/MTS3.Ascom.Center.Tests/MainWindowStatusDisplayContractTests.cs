@@ -11,7 +11,7 @@ namespace MTS3.Ascom.Center.Tests
     {
         [Fact]
         public void
-            MainWindow_RemovesLegacyRealtimeRowsButKeepsCoreSupportUi()
+            MainWindow_RemovesLegacyRealtimeRowsButKeepsCompactCoreSupportUi()
         {
             string xamlPath =
                 FindRepositoryFile(
@@ -50,14 +50,27 @@ namespace MTS3.Ascom.Center.Tests
                             text => text != null),
                     StringComparer.Ordinal);
 
-            Assert.Contains("Driver Online", labels);
-            Assert.Contains("MTS-3 Connected", labels);
-            Assert.Contains("COM Port", labels);
-            Assert.Contains("Communication Normal", labels);
             Assert.Contains("Clients", labels);
+            Assert.Contains("Comm", labels);
             Assert.Contains("Motion", labels);
             Assert.Contains("Framing", labels);
             Assert.Contains("Diagnostics", labels);
+
+            Assert.DoesNotContain(
+                "Driver Online",
+                labels);
+
+            Assert.DoesNotContain(
+                "MTS-3 Connected",
+                labels);
+
+            Assert.DoesNotContain(
+                "COM Port",
+                labels);
+
+            Assert.DoesNotContain(
+                "Communication Normal",
+                labels);
 
             Assert.False(
                 labels.Contains("GOTO"),

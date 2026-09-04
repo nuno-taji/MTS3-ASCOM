@@ -8,7 +8,8 @@ namespace MTS3.Ascom.Center.Tests
     public sealed class MainWindowDiagnosticsUiContractTests
     {
         [Fact]
-        public void MainWindow_DiagnosticsArea_HasDiagnosticsIdentity()
+        public void
+            MainWindow_DiagnosticsPopup_HasDiagnosticsIdentityAndRapUpControls()
         {
             string xaml =
                 File.ReadAllText(
@@ -31,59 +32,93 @@ namespace MTS3.Ascom.Center.Tests
                 "x",
                 "http://schemas.microsoft.com/winfx/2006/xaml");
 
-            XmlNode diagnosticsCard =
-                document.SelectSingleNode(
-                    "//*[@x:Name='DiagnosticsCardBorder']",
+            XmlNode diagnosticsButton =
+                RequireNode(
+                    document,
+                    "//*[@x:Name='StatusDiagnosticsButton']",
                     namespaceManager);
 
-            Assert.NotNull(
-                diagnosticsCard);
+            Assert.Equal(
+                "OnStatusDiagnosticsClick",
+                diagnosticsButton.Attributes?["Click"]?.Value);
+
+            XmlNode diagnosticsPopup =
+                RequireNode(
+                    document,
+                    "//*[@x:Name='StatusDiagnosticsPopup']",
+                    namespaceManager);
+
+            Assert.Equal(
+                "{Binding ElementName=StatusDiagnosticsButton}",
+                diagnosticsPopup.Attributes?["PlacementTarget"]?.Value);
+
+            Assert.Equal(
+                "Top",
+                diagnosticsPopup.Attributes?["Placement"]?.Value);
 
             XmlNode diagnosticsHeading =
-                diagnosticsCard.SelectSingleNode(
+                RequireNode(
+                    diagnosticsPopup,
                     ".//p:TextBlock[@Text='Diagnostics']",
                     namespaceManager);
 
             Assert.NotNull(
                 diagnosticsHeading);
 
+            XmlNode incidentHistoryHeading =
+                RequireNode(
+                    diagnosticsPopup,
+                    ".//p:TextBlock[@Text='Incident History']",
+                    namespaceManager);
+
+            Assert.NotNull(
+                incidentHistoryHeading);
+
             XmlNode refreshButton =
-                diagnosticsCard.SelectSingleNode(
+                RequireNode(
+                    diagnosticsPopup,
                     ".//*[@x:Name='RapUpRefreshButton']",
                     namespaceManager);
 
-            Assert.NotNull(
-                refreshButton);
+            Assert.Equal(
+                "Refresh",
+                refreshButton.Attributes?["Content"]?.Value);
 
             XmlNode resultTextBox =
-                diagnosticsCard.SelectSingleNode(
+                RequireNode(
+                    diagnosticsPopup,
                     ".//*[@x:Name='RapUpResultTextBox']",
                     namespaceManager);
 
-            Assert.NotNull(
-                resultTextBox);
+            Assert.Equal(
+                "True",
+                resultTextBox.Attributes?["IsReadOnly"]?.Value);
 
-            XmlNode framingCard =
+            Assert.Null(
                 document.SelectSingleNode(
-                    "//*[@x:Name='FramingCardBorder']",
-                    namespaceManager);
-
-            Assert.NotNull(
-                framingCard);
-
-            XmlNode framingButton =
-                framingCard.SelectSingleNode(
-                    ".//*[@x:Name='FramingUpButton']",
-                    namespaceManager);
-
-            Assert.NotNull(
-                framingButton);
+                    "//*[@x:Name='DiagnosticsCardBorder']",
+                    namespaceManager));
         }
 
+        private static XmlNode RequireNode(
+            XmlNode root,
+            string xpath,
+            XmlNamespaceManager namespaceManager)
+        {
+            XmlNode? node =
+                root.SelectSingleNode(
+                    xpath,
+                    namespaceManager);
+
+            Assert.NotNull(
+                node);
+
+            return node!;
+        }
 
         private static string FindMainWindowXaml()
         {
-            DirectoryInfo directory =
+            DirectoryInfo? directory =
                 new DirectoryInfo(
                     AppDomain.CurrentDomain.BaseDirectory);
 

@@ -66,7 +66,7 @@ namespace MTS3.Ascom.Center.Tests
 
         [Fact]
         public void
-            MainWindow_ShowsCurrentThemeText()
+            MainWindow_CurrentThemeValueDoesNotUseSecondaryLabelForeground()
         {
             XDocument document =
                 LoadMainWindow();
@@ -81,31 +81,27 @@ namespace MTS3.Ascom.Center.Tests
                     "TextBlock",
                     "CurrentThemeTextBlock");
 
+            XElement currentLabel =
+                currentTheme
+                    .ElementsBeforeSelf()
+                    .Single(
+                        element =>
+                            element.Name.LocalName ==
+                                "TextBlock" &&
+                            string.Equals(
+                                (string?)element.Attribute(
+                                    "Text"),
+                                "Current",
+                                StringComparison.Ordinal));
+
             Assert.Equal(
                 "{DynamicResource CenterTextSecondaryBrush}",
-                (string?)currentTheme.Attribute("Foreground"));
-        }
+                (string?)currentLabel.Attribute(
+                    "Foreground"));
 
-        [Fact]
-        public void
-            MainWindow_DetailsUseThemeForeground()
-        {
-            XDocument document =
-                LoadMainWindow();
-
-            XNamespace x =
-                "http://schemas.microsoft.com/winfx/2006/xaml";
-
-            XElement expander =
-                RequireNamedElement(
-                    document,
-                    x,
-                    "Expander",
-                    "StatusDetailsExpander");
-
-            Assert.Equal(
-                "{DynamicResource CenterTextPrimaryBrush}",
-                (string?)expander.Attribute("Foreground"));
+            Assert.Null(
+                (string?)currentTheme.Attribute(
+                    "Foreground"));
         }
 
         [Fact]
