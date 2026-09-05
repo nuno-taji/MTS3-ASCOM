@@ -29,7 +29,7 @@ namespace MTS3.Ascom.Telescope.Tests
                         typeof(AssemblyInformationalVersionAttribute)));
 
             Assert.Equal(
-                "1.1.1",
+                "1.2.0",
                 informational.InformationalVersion);
 
             string driverVersion =
@@ -38,7 +38,7 @@ namespace MTS3.Ascom.Telescope.Tests
                     "DriverVersion");
 
             Assert.Equal(
-                "1.1",
+                "1.2",
                 driverVersion);
         }
 
@@ -55,7 +55,7 @@ namespace MTS3.Ascom.Telescope.Tests
                     "DriverInfo");
 
             Assert.Contains(
-                "Version: 1.1.1",
+                "Version: 1.2.0",
                 driverInfo,
                 StringComparison.Ordinal);
         }

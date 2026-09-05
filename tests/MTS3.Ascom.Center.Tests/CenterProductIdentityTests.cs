@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Xunit;
 
@@ -34,6 +35,15 @@ namespace MTS3.Ascom.Center.Tests
                     assembly.GetCustomAttribute(
                         typeof(AssemblyFileVersionAttribute)));
 
+            var informationalVersion =
+                Assert.IsType<AssemblyInformationalVersionAttribute>(
+                    assembly.GetCustomAttribute(
+                        typeof(AssemblyInformationalVersionAttribute)));
+
+            FileVersionInfo fileInfo =
+                FileVersionInfo.GetVersionInfo(
+                    assembly.Location);
+
             Assert.Equal(
                 "MTS3-ASCOM Center",
                 title.Title);
@@ -55,8 +65,15 @@ namespace MTS3.Ascom.Center.Tests
                 assembly.GetName().Version?.ToString());
 
             Assert.Equal(
-                "1.1.1.0",
+                "1.2.0.0",
                 fileVersion.Version);
+            Assert.Equal(
+                "1.2.0",
+                informationalVersion.InformationalVersion);
+
+            Assert.Equal(
+                "1.2.0",
+                fileInfo.ProductVersion);
         }
     }
 }

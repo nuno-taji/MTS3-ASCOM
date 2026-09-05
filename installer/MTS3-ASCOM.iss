@@ -6,16 +6,16 @@
 ; IMPORTANT: Keep this AppID unchanged across future releases.
 AppID={{8ae0088d-01e0-4202-8991-7ae9a1afa357}
 AppName=MTS3-ASCOM Telescope Driver
-AppVerName=MTS3-ASCOM Telescope Driver 1.1.1
-AppVersion=1.1.1
+AppVerName=MTS3-ASCOM Telescope Driver 1.2.0
+AppVersion=1.2.0
 AppPublisher=MTS3-ASCOM Project
-VersionInfoVersion=1.1.1.0
+VersionInfoVersion=1.2.0.0
 MinVersion=10.0.17763
 DefaultDirName="{commoncf}\ASCOM\Telescope\MTS3-ASCOM"
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir="..\releases"
-OutputBaseFilename="MTS3-ASCOM-1.1.1-Setup"
+OutputBaseFilename="MTS3-ASCOM-1.2.0-Setup"
 Compression=lzma
 SolidCompression=yes
 ; Put there by Platform if Driver Installer Support selected

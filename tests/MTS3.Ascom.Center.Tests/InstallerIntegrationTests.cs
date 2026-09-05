@@ -22,19 +22,19 @@ namespace MTS3.Ascom.Center.Tests
                 installer);
 
             Assert.Contains(
-                "AppVerName=MTS3-ASCOM Telescope Driver 1.1.1",
+                "AppVerName=MTS3-ASCOM Telescope Driver 1.2.0",
                 installer);
 
             Assert.Contains(
-                "AppVersion=1.1.1",
+                "AppVersion=1.2.0",
                 installer);
 
             Assert.Contains(
-                "VersionInfoVersion=1.1.1.0",
+                "VersionInfoVersion=1.2.0.0",
                 installer);
 
             Assert.Contains(
-                @"OutputBaseFilename=""MTS3-ASCOM-1.1.1-Setup""",
+                @"OutputBaseFilename=""MTS3-ASCOM-1.2.0-Setup""",
                 installer);
 
             Assert.Contains(
