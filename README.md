@@ -2,7 +2,7 @@
 
 MTS3-ASCOM is an ASCOM Telescope driver for the MTS-3 telescope controller.
 
-Current release version: **1.0.0**
+Current release version: **1.2.0**
 
 ## Overview
 
@@ -30,7 +30,7 @@ compatibility claim about the LXP driver.
 - .NET Framework 4.8
 - MTS-3 controller with a compatible RS-232 connection
 
-Version 1.0.0 has been hardware-tested only on Windows 10.
+Version 1.2.0 has been hardware-tested only on Windows 10.
 Other Windows versions have not been validated.
 
 ## Supported features
@@ -237,4 +237,4 @@ subject to their respective license terms.
 
 ## Project status
 
-Version 1.0.0 is being prepared for its first public release.
+Version 1.2.0 is being prepared for its first public release.
