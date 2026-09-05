@@ -47,7 +47,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal bool connectingState; // The connecting state from this driver's perspective)
         internal Exception connectionException = null; // Record any exception thrown if the driver encounters an error when connecting to the hardware using Connect() or Disconnect
 
-        internal TraceLogger tl; // Trace logger object to hold diagnostic information just for this instance of the driver, as opposed to the local server's log, which includes activity from all driver instances.
         private bool disposedValue;
 
         private Guid uniqueId; // A unique ID for this instance of the driver
@@ -68,13 +67,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 // Pull the display name from the ServedClassName class attribute.
                 attr = Attribute.GetCustomAttribute(this.GetType(), typeof(ServedClassNameAttribute));
                 DriverDescription = ((ServedClassNameAttribute)attr).DisplayName ?? "DISPLAY NAME NOT SET!";  // Get the driver description that displays in the ASCOM Chooser from the ServedClassName attribute.
-
-                // LOGGING CONFIGURATION
-                // By default all driver logging will appear in Hardware log file
-                // If you would like each instance of the driver to have its own log file as well, uncomment the lines below
-
-                tl = new TraceLogger("", "MtsMTS3Telescope.Driver"); // Remove the leading ASCOM. from the ProgId because this will be added back by TraceLogger.
-                SetTraceState();
 
                 // Initialise the hardware if required
                 TelescopeHardware.InitialiseHardware();
@@ -154,13 +146,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     {
                         // Dispose of managed objects here
 
-                        // Clean up the trace logger object
-                        if (!(tl is null))
-                        {
-                            tl.Enabled = false;
-                            tl.Dispose();
-                            tl = null;
-                        }
                     }
                     catch (Exception)
                     {
@@ -2301,28 +2286,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         /// <param name="message">Message to be logged.</param>
         private void LogMessage(string identifier, string message)
         {
-            // This code is currently set to write messages to an individual driver log AND to the shared hardware log.
-
-            // Write to the individual log for this specific instance (if enabled by the driver having a TraceLogger instance)
-            if (tl != null)
-            {
-                tl.LogMessageCrLf(identifier, message); // Write to the individual driver log
-            }
-
             // Write to the common hardware log shared by all running instances of the driver.
             TelescopeHardware.LogMessage(identifier, message); // Write to the local server logger
-        }
-
-        /// <summary>
-        /// Read the trace state from the driver's Profile and enable / disable the trace log accordingly.
-        /// </summary>
-        private void SetTraceState()
-        {
-            using (Profile driverProfile = new Profile())
-            {
-                driverProfile.DeviceType = "Telescope";
-                tl.Enabled = Convert.ToBoolean(driverProfile.GetValue(DriverProgId, TelescopeHardware.traceStateProfileName, string.Empty, TelescopeHardware.traceStateDefault));
-            }
         }
 
         #endregion

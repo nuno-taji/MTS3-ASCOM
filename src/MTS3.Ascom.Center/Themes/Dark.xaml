@@ -15,7 +15,10 @@
   <SolidColorBrush x:Key="CenterButtonPressedBrush" Color="#FF414E5C" />
 
   <SolidColorBrush x:Key="CenterStatusNormalBrush" Color="#FF68B975" />
-  <SolidColorBrush x:Key="CenterStatusWarningBrush" Color="#FFE0A34A" />
+  <SolidColorBrush x:Key="CenterStatusWarningBrush" Color="#FFF2C94C" />
   <SolidColorBrush x:Key="CenterStatusErrorBrush" Color="#FFEC6B6B" />
+    <SolidColorBrush x:Key="CenterStatusWarningButtonBackgroundBrush" Color="#00000000" />
+    <SolidColorBrush x:Key="CenterStatusWarningTriangleBrush" Color="#FFF2C94C" />
+    <SolidColorBrush x:Key="CenterStatusWarningGlyphBrush" Color="#FF29313A" />
 
 </ResourceDictionary>

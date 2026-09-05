@@ -43,13 +43,48 @@ namespace ASCOM.LocalServer
         private static List<ClassFactory> classFactories; // Served COM object class factories
         private static string localServerAppId = "{a10a8b87-79c4-4812-85bd-3d23789b9877}"; // Our AppId
         private static readonly Object lockObject = new object(); // Counter lock object
-        private static TraceLogger TL; // TraceLogger for the local server (not the served driver, which has its own) - primarily to help debug local server issues
+        private static TraceLogger TL; // TraceLogger for Local Server diagnostic logging.
         private static Task GCTask; // The garbage collection task
         private static CancellationTokenSource GCTokenSource; // Token source used to end periodic garbage collection.
 
         #endregion
 
         #region Local Server entry point (main)
+
+        internal static void ApplyLoggingLevelToLocalServer(
+            global::MTS3.Core.LoggingProtocol.LoggingLevel level)
+        {
+            if (TL == null)
+            {
+                return;
+            }
+
+            switch (level)
+            {
+                case global::MTS3.Core.LoggingProtocol.LoggingLevel.Troubleshooting:
+                case global::MTS3.Core.LoggingProtocol.LoggingLevel.Detailed:
+                    TL.Enabled = true;
+                    return;
+
+                case global::MTS3.Core.LoggingProtocol.LoggingLevel.Off:
+                default:
+                    TL.Enabled = false;
+                    return;
+            }
+        }
+
+        internal static MTS3.Core.LoggingProtocol.LoggingLevel SetLoggingLevelFromCenter(
+            MTS3.Core.LoggingProtocol.LoggingLevel level)
+        {
+            MTS3.Core.LoggingProtocol.LoggingLevel appliedLevel =
+                global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware.SetLoggingLevel(
+                    level);
+
+            ApplyLoggingLevelToLocalServer(
+                appliedLevel);
+
+            return appliedLevel;
+        }
 
         private static bool TryBeginCenterAutoLaunch(
             bool connected)
@@ -647,11 +682,24 @@ namespace ASCOM.LocalServer
         [STAThread]
         static void Main(string[] args)
         {
-            // Create a trace logger for the local server.
+            // Create the Local Server logger disabled until the configured Logging Level is known.
             TL = new TraceLogger("", "MtsMTS3Telescope.LocalServer")
             {
-                Enabled = true // Enable to debug local server operation (not usually required). Drivers have their own independent trace loggers.
+                Enabled = false
             };
+
+            try
+            {
+                ApplyLoggingLevelToLocalServer(
+                    global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware.CurrentLoggingLevel);
+            }
+            catch (Exception)
+            {
+                // Logging configuration is optional and must never block Local Server startup.
+                ApplyLoggingLevelToLocalServer(
+                    global::MTS3.Core.LoggingProtocol.LoggingLevel.Off);
+            }
+
             TL.LogMessage("Main", $"Server started");
 
             // Load driver COM assemblies and get types, ending the program if something goes wrong.
@@ -718,6 +766,59 @@ namespace ASCOM.LocalServer
                 return;
             }
 
+            global::ASCOM.LocalServer.Logging.NamedPipeLoggingTransport loggingTransport =
+                null;
+
+            try
+            {
+                string loggingPipeName =
+                    global::MTS3.Core.LoggingProtocol.LoggingWireProtocol
+                        .CreateLoggingPipeName(
+                            Process.GetCurrentProcess().SessionId);
+
+                loggingTransport =
+                    new global::ASCOM.LocalServer.Logging.NamedPipeLoggingTransport(
+                        loggingPipeName,
+                        () =>
+                            global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware
+                                .CurrentLoggingLevel,
+                        SetLoggingLevelFromCenter,
+                        null);
+
+                loggingTransport.Start();
+            }
+            catch (Exception ex)
+            {
+                if (loggingTransport != null)
+                {
+                    global::ASCOM.LocalServer.Logging.NamedPipeLoggingTransport failedLoggingTransport =
+                        loggingTransport;
+
+                    loggingTransport =
+                        null;
+
+                    try
+                    {
+                        failedLoggingTransport.Dispose();
+                    }
+                    catch (Exception)
+                    {
+                        // Logging transport cleanup must remain fail-open.
+                    }
+                }
+
+                try
+                {
+                    TL.LogMessageCrLf(
+                        "Main",
+                        "Logging settings transport startup failed and was disabled. " +
+                        "Local server will continue normally.\r\n" + ex);
+                }
+                catch (Exception)
+                {
+                    // Logging diagnostics must never block Local Server startup.
+                }
+            }
             SupportBridge supportBridge = new SupportBridge();
 
             // Start the garbage collection thread.
@@ -833,6 +934,17 @@ namespace ASCOM.LocalServer
                     framingProgressTimer,
                     framingWatchdogTimer);
 
+                if (loggingTransport != null)
+                {
+                    try
+                    {
+                        loggingTransport.Dispose();
+                    }
+                    catch (Exception)
+                    {
+                        // Logging cleanup must not block Local Server shutdown.
+                    }
+                }
                 supportBridge.Dispose();
 
                 // Revoke the class factories immediately without waiting until the thread has stopped

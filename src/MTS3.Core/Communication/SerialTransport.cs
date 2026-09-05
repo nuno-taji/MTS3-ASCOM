@@ -9,6 +9,7 @@ public sealed class SerialTransport : IMountTransport
         1000;
     private readonly ISerialPortAdapter _serialPort;
     private readonly Action<string>? _traceMessage;
+    private readonly Action<string>? _traceWireMessage;
     private readonly object _syncRoot = new();
 
     private bool _disposed;
@@ -22,19 +23,22 @@ public sealed class SerialTransport : IMountTransport
         }
 
         _traceMessage = options.TraceMessage;
+        _traceWireMessage = options.TraceWireMessage;
         _serialPort =
             new SystemSerialPortAdapter(options);
     }
 
     public SerialTransport(
         ISerialPortAdapter serialPort,
-        Action<string>? traceMessage = null)
+        Action<string>? traceMessage = null,
+        Action<string>? traceWireMessage = null)
     {
         _serialPort =
             serialPort ??
             throw new ArgumentNullException(nameof(serialPort));
 
         _traceMessage = traceMessage;
+        _traceWireMessage = traceWireMessage;
     }
 
     public bool IsConnected
@@ -123,7 +127,7 @@ public sealed class SerialTransport : IMountTransport
                 throw;
             }
 
-            TraceMessage($"TX: {command}");
+            TraceWireMessage($"TX: {command}");
         }
     }
 
@@ -157,7 +161,7 @@ public sealed class SerialTransport : IMountTransport
                 throw;
             }
 
-            TraceMessage($"TX: {command}");
+            TraceWireMessage($"TX: {command}");
 
             int originalReadTimeout =
                 _serialPort.ReadTimeout;
@@ -170,7 +174,7 @@ public sealed class SerialTransport : IMountTransport
                         _serialPort.ReadTo(
                             terminator.ToString());
 
-                    TraceMessage($"RX: {response}");
+                    TraceWireMessage($"RX: {response}");
 
                     return response;
                 }
@@ -191,7 +195,7 @@ public sealed class SerialTransport : IMountTransport
                             _serialPort.ReadTo(
                                 terminator.ToString());
 
-                        TraceMessage(
+                        TraceWireMessage(
                             $"RX (late): {lateResponse}");
 
                         return lateResponse;
@@ -254,7 +258,7 @@ public sealed class SerialTransport : IMountTransport
                 throw;
             }
 
-            TraceMessage($"TX: {command}");
+            TraceWireMessage($"TX: {command}");
 
             int originalReadTimeout =
                 _serialPort.ReadTimeout;
@@ -269,7 +273,7 @@ public sealed class SerialTransport : IMountTransport
                     char response =
                         checked((char)receivedValue);
 
-                    TraceMessage($"RX: {response}");
+                    TraceWireMessage($"RX: {response}");
 
                     return response;
                 }
@@ -292,7 +296,7 @@ public sealed class SerialTransport : IMountTransport
                         char lateResponse =
                             checked((char)lateReceivedValue);
 
-                        TraceMessage(
+                        TraceWireMessage(
                             $"RX (late): {lateResponse}");
 
                         return lateResponse;
@@ -357,7 +361,7 @@ public sealed class SerialTransport : IMountTransport
                 throw;
             }
 
-            TraceMessage($"TX: {command}");
+            TraceWireMessage($"TX: {command}");
 
             int originalReadTimeout =
                 _serialPort.ReadTimeout;
@@ -415,7 +419,7 @@ public sealed class SerialTransport : IMountTransport
                     string response =
                         firstCharacter.ToString();
 
-                    TraceMessage(
+                    TraceWireMessage(
                         firstCharacterWasLate
                             ? $"RX (late): {response}"
                             : $"RX: {response}");
@@ -432,7 +436,7 @@ public sealed class SerialTransport : IMountTransport
                     string response =
                         $"{firstCharacter}{remainingResponse}";
 
-                    TraceMessage(
+                    TraceWireMessage(
                         firstCharacterWasLate
                             ? $"RX (late): {response}"
                             : $"RX: {response}");
@@ -458,7 +462,7 @@ public sealed class SerialTransport : IMountTransport
                         string response =
                             $"{firstCharacter}{lateRemainingResponse}";
 
-                        TraceMessage(
+                        TraceWireMessage(
                             $"RX (late remainder): {response}");
 
                         return response;
@@ -482,7 +486,7 @@ public sealed class SerialTransport : IMountTransport
                         string response =
                             firstCharacter.ToString();
 
-                        TraceMessage(
+                        TraceWireMessage(
                             firstCharacterWasLate
                                 ? $"RX (late): {response}"
                                 : $"RX: {response}");
@@ -621,6 +625,22 @@ public sealed class SerialTransport : IMountTransport
         try
         {
             _traceMessage(message);
+        }
+        catch
+        {
+        }
+    }
+
+    private void TraceWireMessage(string message)
+    {
+        if (_traceWireMessage == null)
+        {
+            return;
+        }
+
+        try
+        {
+            _traceWireMessage(message);
         }
         catch
         {

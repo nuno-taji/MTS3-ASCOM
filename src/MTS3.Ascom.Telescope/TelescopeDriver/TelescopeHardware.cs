@@ -42,8 +42,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal const string comPortProfileName = "COM Port";
         internal const string comPortDefault = "COM1";
 
-        internal const string traceStateProfileName = "Trace Level";
-        internal const string traceStateDefault = "true";
+        internal const string loggingLevelProfileName = "Logging Level";
+        internal const string loggingLevelDefault = "Off";
 
         internal const string siteLatitudeProfileName = "Site Latitude";
         internal const string siteLatitudeDefault = "";
@@ -108,6 +108,11 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         internal static Util utilities; // ASCOM Utilities object for use as required
         internal static AstroUtils astroUtilities; // ASCOM AstroUtilities object for use as required
         internal static TraceLogger tl; // Local server's trace logger object for diagnostic log with information that you specify
+        private static MTS3.Core.LoggingProtocol.LoggingLevel loggingLevel =
+            MTS3.Core.LoggingProtocol.LoggingLevel.Off;
+
+        internal static MTS3.Core.LoggingProtocol.LoggingLevel CurrentLoggingLevel =>
+            loggingLevel;
 
         private static List<Guid> uniqueIds = new List<Guid>(); // List of driver instance unique IDs
 
@@ -214,10 +219,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 // All other initialisation should go in the InitialiseHardware method.
                 tl = new TraceLogger("", "MtsMTS3Telescope.Hardware");
 
-                // DriverProgId has to be set here because it used by ReadProfile to get the TraceState flag.
+                // DriverProgId has to be set here because ReadProfile uses it to load the Logging Level.
                 DriverProgId = Marshal.GenerateProgIdForType(typeof(Telescope)); // Get this device's ProgID so that it can be used to read the Profile configuration values
 
-                // ReadProfile has to go here before anything is written to the log because it loads the TraceLogger enable / disable state.
+                // ReadProfile has to go here before anything is written to the log because it applies the Logging Level.
                 ReadProfile(); // Read device configuration from the ASCOM Profile store, including the trace state
 
                 LogMessage("TelescopeHardware", $"Static initialiser completed.");
@@ -372,7 +377,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                     return;
                 }
 
-                using (SetupDialogForm F = new SetupDialogForm(tl))
+                using (SetupDialogForm F = new SetupDialogForm())
                 {
                     var result = F.ShowDialog();
                     if (result == DialogResult.OK)
@@ -985,6 +990,9 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                                 message => LogMessage(
                                     "SerialTransport",
                                     message);
+
+                            options.TraceWireMessage =
+                                LogSerialWireMessage;
 
                             newTransport = new SerialTransport(options);
 
@@ -4990,6 +4998,87 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             }
         }
 
+        private static void ApplyLoggingLevel(
+            MTS3.Core.LoggingProtocol.LoggingLevel level)
+        {
+            switch (level)
+            {
+                case MTS3.Core.LoggingProtocol.LoggingLevel.Troubleshooting:
+                case MTS3.Core.LoggingProtocol.LoggingLevel.Detailed:
+                    loggingLevel = level;
+                    tl.Enabled = true;
+                    return;
+
+                case MTS3.Core.LoggingProtocol.LoggingLevel.Off:
+                default:
+                    loggingLevel =
+                        MTS3.Core.LoggingProtocol.LoggingLevel.Off;
+                    tl.Enabled = false;
+                    return;
+            }
+        }
+
+        internal static MTS3.Core.LoggingProtocol.LoggingLevel SetLoggingLevel(
+            MTS3.Core.LoggingProtocol.LoggingLevel level)
+        {
+            ApplyLoggingLevel(
+                level);
+
+            try
+            {
+                WriteLoggingLevelProfile();
+            }
+            catch (Exception)
+            {
+                // Logging configuration persistence must never affect mount control.
+            }
+
+            return loggingLevel;
+        }
+
+        private static void WriteLoggingLevelProfile()
+        {
+            using (Profile driverProfile = new Profile())
+            {
+                driverProfile.DeviceType = "Telescope";
+
+                driverProfile.WriteValue(
+                    DriverProgId,
+                    loggingLevelProfileName,
+                    loggingLevel.ToString());
+            }
+        }
+
+        private static MTS3.Core.LoggingProtocol.LoggingLevel
+            ParseLoggingLevelProfileValue(string value)
+        {
+            if (string.Equals(
+                value,
+                "Off",
+                StringComparison.Ordinal))
+            {
+                return MTS3.Core.LoggingProtocol.LoggingLevel.Off;
+            }
+
+            if (string.Equals(
+                value,
+                "Troubleshooting",
+                StringComparison.Ordinal))
+            {
+                return MTS3.Core.LoggingProtocol.LoggingLevel.Troubleshooting;
+            }
+
+            if (string.Equals(
+                value,
+                "Detailed",
+                StringComparison.Ordinal))
+            {
+                return MTS3.Core.LoggingProtocol.LoggingLevel.Detailed;
+            }
+
+            return MTS3.Core.LoggingProtocol.LoggingLevel.Off;
+        }
+
         /// <summary>
         /// Read the device configuration from the ASCOM Profile store
         /// </summary>
@@ -4999,12 +5088,13 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
             {
                 driverProfile.DeviceType = "Telescope";
 
-                tl.Enabled = Convert.ToBoolean(
-                    driverProfile.GetValue(
-                        DriverProgId,
-                        traceStateProfileName,
-                        string.Empty,
-                        traceStateDefault));
+                ApplyLoggingLevel(
+                    ParseLoggingLevelProfileValue(
+                        driverProfile.GetValue(
+                            DriverProgId,
+                            loggingLevelProfileName,
+                            string.Empty,
+                            loggingLevelDefault)));
 
                 comPort = driverProfile.GetValue(
                     DriverProgId,
@@ -5100,8 +5190,8 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
 
                 driverProfile.WriteValue(
                     DriverProgId,
-                    traceStateProfileName,
-                    tl.Enabled.ToString());
+                    loggingLevelProfileName,
+                    loggingLevel.ToString());
 
                 driverProfile.WriteValue(
                     DriverProgId,
@@ -5138,6 +5228,19 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 DriverProgId,
                 profileName,
                 storedValue);
+        }
+
+        private static void LogSerialWireMessage(string message)
+        {
+            if (loggingLevel !=
+                MTS3.Core.LoggingProtocol.LoggingLevel.Detailed)
+            {
+                return;
+            }
+
+            LogMessage(
+                "SerialTransport",
+                message);
         }
 
         /// <summary>

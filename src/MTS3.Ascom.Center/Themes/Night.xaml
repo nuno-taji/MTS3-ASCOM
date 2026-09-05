@@ -17,5 +17,8 @@
   <SolidColorBrush x:Key="CenterStatusNormalBrush" Color="#FFD97900" />
   <SolidColorBrush x:Key="CenterStatusWarningBrush" Color="#FFF29100" />
   <SolidColorBrush x:Key="CenterStatusErrorBrush" Color="#FFFF5B2A" />
+    <SolidColorBrush x:Key="CenterStatusWarningButtonBackgroundBrush" Color="#FFF29100" />
+    <SolidColorBrush x:Key="CenterStatusWarningTriangleBrush" Color="#FF1A0D00" />
+    <SolidColorBrush x:Key="CenterStatusWarningGlyphBrush" Color="#FFF29100" />
 
 </ResourceDictionary>

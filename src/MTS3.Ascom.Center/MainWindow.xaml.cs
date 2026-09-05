@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MTS3.Core.FramingProtocol;
+using MTS3.Core.LoggingProtocol;
 using MTS3.Core.RapUpProtocol;
 using MTS3.Core.StatusProtocol;
 
@@ -17,6 +18,7 @@ namespace MTS3.Ascom.Center
     public partial class MainWindow : Window
     {
         private const int RapUpRequestTimeoutMilliseconds = 5000;
+        private const int LoggingRequestTimeoutMilliseconds = 5000;
 
         private const int FramingHeartbeatIntervalMilliseconds =
             500;
@@ -24,6 +26,7 @@ namespace MTS3.Ascom.Center
         private readonly CenterStatusReceiver receiver;
         private readonly CenterRapUpClient rapUpClient;
         private readonly CenterFramingClient framingClient;
+        private readonly CenterLoggingClient loggingClient;
         private readonly DispatcherTimer framingHeartbeatTimer;
         private CancellationTokenSource framingStartCancellation;
         private string framingSpeed =
@@ -60,9 +63,13 @@ namespace MTS3.Ascom.Center
             string framingPipeName =
                 FramingWireProtocol.CreateFramingPipeName(sessionId);
 
+            string loggingPipeName =
+                LoggingWireProtocol.CreateLoggingPipeName(sessionId);
+
             receiver = new CenterStatusReceiver(statusPipeName);
             rapUpClient = new CenterRapUpClient(rapUpPipeName);
             framingClient = new CenterFramingClient(framingPipeName);
+            loggingClient = new CenterLoggingClient(loggingPipeName);
 
             framingHeartbeatTimer =
                 new DispatcherTimer
@@ -227,12 +234,142 @@ namespace MTS3.Ascom.Center
                     : 0.68;
         }
 
-        private void OnCenterSettingsClick(
+        private async void OnCenterSettingsClick(
             object sender,
             RoutedEventArgs e)
         {
-            CenterSettingsPopup.IsOpen =
+            if (closing)
+            {
+                return;
+            }
+
+            bool opening =
                 !CenterSettingsPopup.IsOpen;
+
+            CenterSettingsPopup.IsOpen =
+                opening;
+
+            if (!opening)
+            {
+                return;
+            }
+
+            await RefreshLoggingLevelAsync();
+        }
+
+        private async System.Threading.Tasks.Task
+            RefreshLoggingLevelAsync()
+        {
+            if (closing)
+            {
+                return;
+            }
+
+            CurrentLoggingTextBlock.Text =
+                "-";
+
+            try
+            {
+                using (var cancellation =
+                    new CancellationTokenSource())
+                {
+                    cancellation.CancelAfter(
+                        LoggingRequestTimeoutMilliseconds);
+
+                    LoggingLevel currentLevel =
+                        await loggingClient.GetAsync(
+                            cancellation.Token);
+
+                    if (closing)
+                    {
+                        return;
+                    }
+
+                    CurrentLoggingTextBlock.Text =
+                        currentLevel.ToString();
+                }
+            }
+            catch
+            {
+                if (!closing)
+                {
+                    CurrentLoggingTextBlock.Text =
+                        "-";
+                }
+            }
+        }
+
+        private async void OnLoggingButtonClick(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (closing)
+            {
+                return;
+            }
+
+            if (!(sender is Button button))
+            {
+                CurrentLoggingTextBlock.Text =
+                    "-";
+
+                return;
+            }
+
+            string levelName =
+                button.Tag as string;
+
+            LoggingLevel requestedLevel;
+
+            if (
+                string.IsNullOrWhiteSpace(levelName) ||
+                !Enum.TryParse(
+                    levelName,
+                    false,
+                    out requestedLevel) ||
+                !Enum.IsDefined(
+                    typeof(LoggingLevel),
+                    requestedLevel))
+            {
+                CurrentLoggingTextBlock.Text =
+                    "-";
+
+                return;
+            }
+
+            CurrentLoggingTextBlock.Text =
+                "-";
+
+            try
+            {
+                using (var cancellation =
+                    new CancellationTokenSource())
+                {
+                    cancellation.CancelAfter(
+                        LoggingRequestTimeoutMilliseconds);
+
+                    LoggingLevel appliedLevel =
+                        await loggingClient.SetAsync(
+                            requestedLevel,
+                            cancellation.Token);
+
+                    if (closing)
+                    {
+                        return;
+                    }
+
+                    CurrentLoggingTextBlock.Text =
+                        appliedLevel.ToString();
+                }
+            }
+            catch
+            {
+                if (!closing)
+                {
+                    CurrentLoggingTextBlock.Text =
+                        "-";
+                }
+            }
         }
 
         private void OnStatusDiagnosticsClick(
@@ -1048,6 +1185,9 @@ namespace MTS3.Ascom.Center
                 FormatStatusCardSeverityIcon(
                     severity);
 
+            UpdateStatusDiagnosticsVisual(
+                StatusCardSeverityTextBlock.Text);
+
             if (!statusPipeOnline ||
                 message == null)
             {
@@ -1072,6 +1212,45 @@ namespace MTS3.Ascom.Center
                 communicationStatus;
         }
 
+        private void UpdateStatusDiagnosticsVisual(
+            string severityLabel)
+        {
+            bool isOk =
+                string.Equals(
+                    severityLabel,
+                    "OK",
+                    StringComparison.Ordinal);
+
+            bool isWarning =
+                string.Equals(
+                    severityLabel,
+                    "Warning",
+                    StringComparison.Ordinal);
+
+            bool isError =
+                string.Equals(
+                    severityLabel,
+                    "Error",
+                    StringComparison.Ordinal);
+
+            StatusDiagnosticsOkIconGrid.Visibility =
+                isOk
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            StatusDiagnosticsWarningIconGrid.Visibility =
+                isWarning
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            StatusDiagnosticsErrorIconGrid.Visibility =
+                isError
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
+            StatusDiagnosticsButton.ToolTip =
+                "Diagnostics: " + severityLabel;
+        }
         private static string FormatCommunicationStatus(
             bool? synchronized)
         {

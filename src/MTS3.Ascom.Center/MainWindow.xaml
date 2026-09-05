@@ -442,25 +442,87 @@
         <StackPanel HorizontalAlignment="Right"
                     Orientation="Horizontal">
           <Button x:Name="StatusDiagnosticsButton"
-                  Padding="6,3"
+                  Width="29"
+                  Height="26"
+                  Padding="0"
                   Style="{DynamicResource CenterButtonStyle}"
                   Focusable="False"
+                  ToolTip="Diagnostics: Warning"
                   Click="OnStatusDiagnosticsClick">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock x:Name="StatusCardSeverityIconTextBlock"
-                         Margin="0,0,5,0"
-                         VerticalAlignment="Center"
-                         FontSize="13"
-                         FontWeight="SemiBold"
-                         Text="⚠" />
-              <TextBlock x:Name="StatusCardSeverityTextBlock"
-                         VerticalAlignment="Center"
-                         FontSize="12"
-                         FontWeight="SemiBold"
-                         Text="Warning" />
-            </StackPanel>
-          </Button>
+            <Grid Width="27"
+                  Height="24">
+              <Grid x:Name="StatusDiagnosticsOkIconGrid"
+                    Width="16"
+                    Height="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed">
+                <Ellipse Width="14"
+                         Height="14"
+                         Stroke="{DynamicResource CenterTextPrimaryBrush}"
+                         StrokeThickness="1.5" />
+                <Path Data="M4,8 L7,11 L12,5"
+                      Stroke="{DynamicResource CenterTextPrimaryBrush}"
+                      StrokeThickness="1.7"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round" />
+              </Grid>
 
+              <Grid x:Name="StatusDiagnosticsWarningIconGrid"
+                    Visibility="Visible">
+                <Border x:Name="StatusDiagnosticsWarningBackgroundBorder"
+                        Background="{DynamicResource CenterStatusWarningButtonBackgroundBrush}" />
+
+                <Grid Width="16"
+                      Height="16"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+                  <Path Data="M8,1.5 L14.5,13.5 L1.5,13.5 Z"
+                        Fill="{DynamicResource CenterStatusWarningTriangleBrush}"
+                        Stroke="{DynamicResource CenterStatusWarningTriangleBrush}"
+                        StrokeThickness="1.4"
+                        StrokeLineJoin="Round" />
+                  <Path Data="M8,5 L8,9"
+                        Stroke="{DynamicResource CenterStatusWarningGlyphBrush}"
+                        StrokeThickness="1.5"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round" />
+                  <Ellipse Width="1.8"
+                           Height="1.8"
+                           Margin="0,0,0,2"
+                           VerticalAlignment="Bottom"
+                           Fill="{DynamicResource CenterStatusWarningGlyphBrush}" />
+                </Grid>
+              </Grid>
+              <Grid x:Name="StatusDiagnosticsErrorIconGrid"
+                    Width="16"
+                    Height="16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Visibility="Collapsed">
+                <Ellipse Width="14"
+                         Height="14"
+                         Stroke="{DynamicResource CenterStatusErrorBrush}"
+                         StrokeThickness="1.5" />
+                <Path Data="M5,5 L11,11 M11,5 L5,11"
+                      Stroke="{DynamicResource CenterStatusErrorBrush}"
+                      StrokeThickness="1.6"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round" />
+              </Grid>
+
+              <StackPanel Orientation="Horizontal"
+                          Visibility="Collapsed">
+                <TextBlock x:Name="StatusCardSeverityIconTextBlock"
+                           Visibility="Collapsed"
+                           Text="⚠" />
+                <TextBlock x:Name="StatusCardSeverityTextBlock"
+                           Visibility="Collapsed"
+                           Text="Warning" />
+              </StackPanel>
+            </Grid>
+          </Button>
           <Button x:Name="CenterSettingsButton"
                   Margin="5,0,0,0"
                   Width="29"
@@ -534,6 +596,49 @@
                            Foreground="{DynamicResource CenterTextSecondaryBrush}"
                            Text="Current" />
                 <TextBlock x:Name="CurrentThemeTextBlock"
+                           Margin="6,0,0,0"
+                           FontSize="11"
+                           FontWeight="SemiBold"
+                           Text="-" />
+              </StackPanel>
+
+              <TextBlock Margin="0,12,0,6"
+                         FontSize="11"
+                         Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                         Text="Logging" />
+
+              <WrapPanel>
+                <Button x:Name="LoggingOffButton"
+                        Margin="0,0,4,4"
+                        Padding="7,3"
+                        Content="Off"
+                        Tag="Off"
+                        Click="OnLoggingButtonClick"
+                        Style="{DynamicResource CenterButtonStyle}" />
+
+                <Button x:Name="LoggingTroubleshootingButton"
+                        Margin="0,0,4,4"
+                        Padding="7,3"
+                        Content="Troubleshooting"
+                        Tag="Troubleshooting"
+                        Click="OnLoggingButtonClick"
+                        Style="{DynamicResource CenterButtonStyle}" />
+
+                <Button x:Name="LoggingDetailedButton"
+                        Margin="0,0,0,4"
+                        Padding="7,3"
+                        Content="Detailed"
+                        Tag="Detailed"
+                        Click="OnLoggingButtonClick"
+                        Style="{DynamicResource CenterButtonStyle}" />
+              </WrapPanel>
+
+              <StackPanel Margin="0,5,0,0"
+                          Orientation="Horizontal">
+                <TextBlock FontSize="11"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Current" />
+                <TextBlock x:Name="CurrentLoggingTextBlock"
                            Margin="6,0,0,0"
                            FontSize="11"
                            FontWeight="SemiBold"

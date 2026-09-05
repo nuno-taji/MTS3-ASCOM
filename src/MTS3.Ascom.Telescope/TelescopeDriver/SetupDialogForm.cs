@@ -10,14 +10,10 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
     public partial class SetupDialogForm : Form
     {
         const string NO_PORTS_MESSAGE = "No COM ports found";
-        TraceLogger tl; // Holder for a reference to the driver's trace logger
 
-        public SetupDialogForm(TraceLogger tlDriver)
+        public SetupDialogForm()
         {
             InitializeComponent();
-
-            // Save the provided trace logger for use within the setup dialogue
-            tl = tlDriver;
 
             // Initialise current values of user settings from the ASCOM Profile
             InitUI();
@@ -27,21 +23,19 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         {
             // Place any validation constraint checks here and update the state variables with results from the dialogue
 
-            tl.Enabled = chkTrace.Checked;
-
             // Update the COM port variable if one has been selected
             if (comboBoxComPort.SelectedItem is null) // No COM port selected
             {
-                tl.LogMessage("Setup OK", $"New configuration values - COM Port: Not selected");
+                TelescopeHardware.LogMessage("Setup OK", $"New configuration values - COM Port: Not selected");
             }
             else if (comboBoxComPort.SelectedItem.ToString() == NO_PORTS_MESSAGE)
             {
-                tl.LogMessage("Setup OK", $"New configuration values - NO COM ports detected on this PC.");
+                TelescopeHardware.LogMessage("Setup OK", $"New configuration values - NO COM ports detected on this PC.");
             }
             else // A valid COM port has been selected
             {
                 TelescopeHardware.comPort = (string)comboBoxComPort.SelectedItem;
-                tl.LogMessage("Setup OK", $"New configuration values - COM Port: {comboBoxComPort.SelectedItem}");
+                TelescopeHardware.LogMessage("Setup OK", $"New configuration values - COM Port: {comboBoxComPort.SelectedItem}");
             }
         }
 
@@ -70,9 +64,6 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
         private void InitUI()
         {
 
-            // Set the trace checkbox
-            chkTrace.Checked = tl.Enabled;
-
             // set the list of COM ports to those that are currently available
             comboBoxComPort.Items.Clear(); // Clear any existing entries
             using (Serial serial = new Serial()) // User the Se5rial component to get an extended list of COM ports
@@ -93,7 +84,7 @@ namespace ASCOM.MtsMTS3Telescope.Telescope
                 comboBoxComPort.SelectedItem = TelescopeHardware.comPort;
             }
 
-            tl.LogMessage("InitUI", $"Set UI controls to Trace: {chkTrace.Checked}, COM Port: {comboBoxComPort.SelectedItem}");
+            TelescopeHardware.LogMessage("InitUI", $"Set UI control to COM Port: {comboBoxComPort.SelectedItem}");
         }
 
         private void SetupDialogForm_Load(object sender, EventArgs e)

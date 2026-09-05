@@ -130,6 +130,7 @@
 		<Compile Include="Support\LatestWinsStatusPublisher.cs" />
 		<Compile Include="Support\NamedPipeFramingTransport.cs" />
 		<Compile Include="Support\NamedPipeRapUpTransport.cs" />
+		<Compile Include="Logging\NamedPipeLoggingTransport.cs" />
 		<Compile Include="Support\NamedPipeStatusTransport.cs" />
 
 		<Compile Include="Support\StatusSnapshot.cs" />

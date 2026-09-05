@@ -35,4 +35,6 @@ public sealed class SerialTransportOptions
         TimeSpan.FromSeconds(2);
 
     public Action<string>? TraceMessage { get; set; }
+
+    public Action<string>? TraceWireMessage { get; set; }
 }
