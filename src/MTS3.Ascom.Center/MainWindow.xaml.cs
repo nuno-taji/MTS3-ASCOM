@@ -46,6 +46,9 @@ namespace MTS3.Ascom.Center
             CenterVersionTextBlock.Text =
                 GetFooterVersionText();
 
+            LoggingLogFolderTextBlock.Text =
+                GetLogFolderText();
+
             UpdateCurrentThemeText();
             UpdateFramingCameraVisual();
             UpdateFramingSpeedVisual();
@@ -108,6 +111,84 @@ namespace MTS3.Ascom.Center
 
             return "Version " +
                 informationalVersion.InformationalVersion;
+        }
+
+        private static string GetLogFolderText()
+        {
+            object logger = null;
+
+            try
+            {
+                System.Reflection.Assembly assembly =
+                    System.Reflection.Assembly.Load(
+                        "ASCOM.Utilities, Version=6.0.0.0, Culture=neutral, PublicKeyToken=565de7938946fba7");
+
+                Type traceLoggerType =
+                    assembly.GetType(
+                        "ASCOM.Utilities.TraceLogger",
+                        true);
+
+                logger =
+                    Activator.CreateInstance(
+                        traceLoggerType,
+                        new object[]
+                        {
+                            "",
+                            "MtsMTS3Telescope.CenterPathProbe"
+                        });
+
+                System.Reflection.PropertyInfo enabledProperty =
+                    traceLoggerType.GetProperty(
+                        "Enabled");
+
+                System.Reflection.PropertyInfo logFilePathProperty =
+                    traceLoggerType.GetProperty(
+                        "LogFilePath");
+
+                if (
+                    enabledProperty == null ||
+                    logFilePathProperty == null
+                )
+                {
+                    return "Unavailable";
+                }
+
+                enabledProperty.SetValue(
+                    logger,
+                    false,
+                    null);
+
+                string logFilePath =
+                    logFilePathProperty.GetValue(
+                        logger,
+                        null) as string;
+
+                return string.IsNullOrWhiteSpace(
+                    logFilePath)
+                        ? "Unavailable"
+                        : logFilePath;
+            }
+            catch
+            {
+                return "Unavailable";
+            }
+            finally
+            {
+                IDisposable disposable =
+                    logger as IDisposable;
+
+                if (disposable != null)
+                {
+                    try
+                    {
+                        disposable.Dispose();
+                    }
+                    catch
+                    {
+                        // Log-folder discovery is best-effort and must not block Center startup.
+                    }
+                }
+            }
         }
 
         internal static void ResolveFramingWireDirection(

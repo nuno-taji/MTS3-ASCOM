@@ -111,6 +111,14 @@ setting of the MTS-3 controller.
 Pier-side handling remains under the control of the user and the MTS-3
 controller.
 
+## Diagnostic logging
+
+Diagnostic logging can be enabled from **MTS3-ASCOM Center > Settings > Logging**.
+
+The current **ASCOM log folder** is shown in the same Logging section.
+The folder location is obtained from the ASCOM Platform at runtime and is
+therefore not hard-coded in MTS3-ASCOM.
+
 ## Unsupported features
 
 The following functions are intentionally not implemented:

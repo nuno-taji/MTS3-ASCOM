@@ -650,6 +650,28 @@
                            FontWeight="SemiBold"
                            Text="-" />
               </StackPanel>
+
+              <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <TextBlock FontSize="11"
+                           Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                           Text="Log folder" />
+                <TextBox x:Name="LoggingLogFolderTextBlock"
+                         Grid.Column="1"
+                         Margin="6,0,0,0"
+                         Padding="0"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         FontSize="11"
+                         Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                         IsReadOnly="True"
+                         TextWrapping="Wrap"
+                         Text="-" />
+              </Grid>
             </StackPanel>
           </Border>
         </Popup>
