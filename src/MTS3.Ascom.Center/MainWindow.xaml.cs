@@ -43,6 +43,9 @@ namespace MTS3.Ascom.Center
         {
             InitializeComponent();
 
+            CenterVersionTextBlock.Text =
+                GetFooterVersionText();
+
             UpdateCurrentThemeText();
             UpdateFramingCameraVisual();
             UpdateFramingSpeedVisual();
@@ -85,6 +88,26 @@ namespace MTS3.Ascom.Center
             receiver.ConnectionChanged += OnConnectionChanged;
             receiver.StatusReceived += OnStatusReceived;
             receiver.Start();
+        }
+
+        private static string GetFooterVersionText()
+        {
+            object[] attributes =
+                typeof(MainWindow).Assembly.GetCustomAttributes(
+                    typeof(System.Reflection.AssemblyInformationalVersionAttribute),
+                    false);
+
+            if (attributes.Length == 0)
+            {
+                return "Version -";
+            }
+
+            var informationalVersion =
+                (System.Reflection.AssemblyInformationalVersionAttribute)
+                    attributes[0];
+
+            return "Version " +
+                informationalVersion.InformationalVersion;
         }
 
         internal static void ResolveFramingWireDirection(

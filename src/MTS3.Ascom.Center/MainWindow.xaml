@@ -439,6 +439,12 @@
       <Grid x:Name="CenterFooterGrid"
             Grid.Row="2"
             Margin="0,6,0,0">
+        <TextBlock x:Name="CenterVersionTextBlock"
+                   HorizontalAlignment="Left"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource CenterTextSecondaryBrush}"
+                   FontSize="12" />
+
         <StackPanel HorizontalAlignment="Right"
                     Orientation="Horizontal">
           <Button x:Name="StatusDiagnosticsButton"
