@@ -731,7 +731,15 @@ namespace ASCOM.LocalServer
 
             // Load driver COM assemblies and get types, ending the program if something goes wrong.
             TL.LogMessage("Main", $"Loading drivers");
-            if (!PopulateListOfAscomDrivers()) return;
+            if (!PopulateListOfAscomDrivers())
+            {
+                if (IsRegistrationOrUnregistrationCommand(args))
+                {
+                    Environment.ExitCode = 1;
+                }
+
+                return;
+            }
 
             // Process command line arguments e.g. to Register/Unregister drivers, ending the program if required.
             TL.LogMessage("Main", $"Processing command-line arguments");
@@ -1221,13 +1229,18 @@ namespace ASCOM.LocalServer
         /// Using the list of COM object types generated during dynamic assembly loading, this method registers each driver for COM and registers it for ASCOM. 
         /// It also adds DCOM info for the local server itself, so it can be activated via an outbound connection from TheSky.
         /// </remarks>
-        private static void RegisterObjects()
+        private static bool RegisterObjects()
         {
             // Request administrator privilege if we don't already have it
             if (!IsAdministrator)
             {
-                ElevateSelf("/register");
-                return;
+                return ElevateRegistration();
+            }
+
+            if (driverTypes == null || driverTypes.Count == 0)
+            {
+                TL.LogMessage("RegisterObjects", "No ASCOM drivers found for registration.");
+                return false;
             }
 
             // If we reach here, we're running elevated
@@ -1264,7 +1277,7 @@ namespace ASCOM.LocalServer
             {
                 TL.LogMessageCrLf("RegisterObjects", $"Setting AppID exception: {ex}");
                 MessageBox.Show("Error while registering the server:\n" + ex.ToString(), "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
-                return;
+                return false;
             }
 
             // Register each discovered driver
@@ -1330,8 +1343,10 @@ namespace ASCOM.LocalServer
                 }
 
                 // Stop processing drivers if something has gone wrong
-                if (bFail) break;
+                if (bFail) return false;
             }
+
+            return true;
         }
 
         /// <summary>
@@ -1408,7 +1423,37 @@ namespace ASCOM.LocalServer
         }
 
         /// <summary>
-        /// Elevate privileges by re-running ourselves with elevation dialogue
+        /// Elevate registration and wait for the elevated process result.
+        /// </summary>
+        private static bool ElevateRegistration()
+        {
+            ProcessStartInfo info = new ProcessStartInfo
+            {
+                Arguments = "/register",
+                WorkingDirectory = Environment.CurrentDirectory,
+                FileName = Application.ExecutablePath,
+                Verb = "runas"
+            };
+
+            try
+            {
+                using (Process process = Process.Start(info))
+                {
+                    if (process == null) return false;
+
+                    process.WaitForExit();
+                    return process.ExitCode == 0;
+                }
+            }
+            catch (Exception ex)
+            {
+                TL.LogMessageCrLf("ElevateRegistration", $"Elevation failed: {ex}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Elevate privileges by re-running ourselves with elevation dialogue.
         /// </summary>
         /// <param name="argument">Argument to pass to ourselves</param>
         private static void ElevateSelf(string argument)
@@ -1657,7 +1702,7 @@ namespace ASCOM.LocalServer
                     case "-regserver": // Emulate VB6
                     case @"/regserver":
                         TL.LogMessage("ProcessArguments", $"Registering drivers: {args[0]}");
-                        RegisterObjects(); // Register each served object
+                        Environment.ExitCode = RegisterObjects() ? 0 : 1;
                         returnStatus = false; // Terminate on return
                         break;
 

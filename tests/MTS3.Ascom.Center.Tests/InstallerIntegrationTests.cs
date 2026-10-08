@@ -96,7 +96,7 @@ namespace MTS3.Ascom.Center.Tests
                     installer,
                     "[Run]");
 
-            Assert.Contains(
+            Assert.DoesNotContain(
                 @"/register",
                 runSection);
 
@@ -116,6 +116,28 @@ namespace MTS3.Ascom.Center.Tests
             Assert.DoesNotContain(
                 "MTS3.Ascom.Center.exe",
                 uninstallRunSection);
+        }
+
+        [Fact]
+        public void Installer_RegistrationFailurePropagatesToSetup()
+        {
+            string installer = File.ReadAllText(FindInstallerPath());
+
+            string runSection = GetSection(installer, "[Run]");
+            Assert.DoesNotContain(@"/register", runSection);
+
+            string codeSection = GetSection(installer, "[Code]");
+
+            Assert.Contains("CurStepChanged", codeSection);
+            Assert.Contains("ssPostInstall", codeSection);
+            Assert.Contains("Exec(", codeSection);
+            Assert.Contains(@"/register", codeSection);
+            Assert.Contains("ewWaitUntilTerminated", codeSection);
+            Assert.Contains("ResultCode", codeSection);
+            Assert.Contains("GetCustomSetupExitCode", codeSection);
+
+            string uninstallSection = GetSection(installer, "[UninstallRun]");
+            Assert.Contains(@"/unregister", uninstallSection);
         }
 
         private static string FindInstallerPath()

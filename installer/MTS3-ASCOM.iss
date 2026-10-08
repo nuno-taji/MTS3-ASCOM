@@ -42,14 +42,6 @@ Source: "..\LICENSE"; DestDir: "{app}"
 [Icons]
 Name: "{autoprograms}\MTS3-ASCOM\MTS3-ASCOM Center"; Filename: "{app}\MTS3.Ascom.Center.exe"
 
-[Run]
-
-; Only for .NET local-server drivers
-Filename: "{app}\ASCOM.MtsMTS3Telescope.exe"; Parameters: "/register"
-
-
-
-; Only if driver is .NET
 [UninstallRun]
 ; This helps to give a clean uninstall
 
@@ -97,4 +89,73 @@ var
          MsgBox('No ASCOM Platform is installed. Please install Platform ' + Format('%3.1f', [REQUIRED_PLATFORM_VERSION]) + ' or later from https://www.ascom-standards.org', mbCriticalError, MB_OK)
       else
          MsgBox('ASCOM Platform ' + Format('%3.1f', [REQUIRED_PLATFORM_VERSION]) + ' or later is required, but Platform '+ Format('%3.1f', [PlatformVersionNumber]) + ' is installed. Please install the latest Platform before continuing; you will find it at https://www.ascom-standards.org', mbCriticalError, MB_OK);
+end;
+
+//
+// INS-02: Register after file installation and propagate the result.
+//
+var
+  RegistrationState: Integer; // 0 = not run, 1 = success, 2 = failure
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Started: Boolean;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+
+  RegistrationState := 2;
+
+  try
+    Started := Exec(
+      ExpandConstant('{app}\ASCOM.MtsMTS3Telescope.exe'),
+      '/register',
+      ExpandConstant('{app}'),
+      SW_SHOWNORMAL,
+      ewWaitUntilTerminated,
+      ResultCode);
+
+    if Started then
+    begin
+      if ResultCode = 0 then
+      begin
+        RegistrationState := 1;
+        Log('INS-02: Driver registration succeeded.');
+      end
+      else
+      begin
+        Log(Format('INS-02: Registration exited with code %d.', [ResultCode]));
+      end;
+    end
+    else
+    begin
+      Log(Format('INS-02: Registration could not start. Error %d: %s', [ResultCode, SysErrorMessage(ResultCode)]));
+    end;
+  except
+    Log('INS-02: Exception during driver registration: ' + GetExceptionMessage);
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (RegistrationState = 2) then
+  begin
+    WizardForm.FinishedHeadingLabel.Caption :=
+      'Driver registration failed';
+
+    WizardForm.FinishedLabel.Caption :=
+      'MTS3-ASCOM files were installed, but the telescope driver ' +
+      'could not be registered.' + #13#10#13#10 +
+      'Setup is incomplete. Review the setup log and repair or ' +
+      'reinstall MTS3-ASCOM.';
+  end;
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if RegistrationState = 1 then
+    Result := 0
+  else
+    Result := 1001;
 end;
