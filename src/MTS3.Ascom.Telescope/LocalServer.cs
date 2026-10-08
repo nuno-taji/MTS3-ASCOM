@@ -51,6 +51,30 @@ namespace ASCOM.LocalServer
 
         #region Local Server entry point (main)
 
+        private static bool IsRegistrationOrUnregistrationCommand(string[] args)
+        {
+            if (args == null || args.Length == 0)
+            {
+                return false;
+            }
+
+            switch (args[0].ToLowerInvariant())
+            {
+                case "-register":
+                case "/register":
+                case "-regserver":
+                case "/regserver":
+                case "-unregister":
+                case "/unregister":
+                case "-unregserver":
+                case "/unregserver":
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
         internal static void ApplyLoggingLevelToLocalServer(
             global::MTS3.Core.LoggingProtocol.LoggingLevel level)
         {
@@ -688,16 +712,19 @@ namespace ASCOM.LocalServer
                 Enabled = false
             };
 
-            try
+            if (!IsRegistrationOrUnregistrationCommand(args))
             {
-                ApplyLoggingLevelToLocalServer(
-                    global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware.CurrentLoggingLevel);
-            }
-            catch (Exception)
-            {
-                // Logging configuration is optional and must never block Local Server startup.
-                ApplyLoggingLevelToLocalServer(
-                    global::MTS3.Core.LoggingProtocol.LoggingLevel.Off);
+                try
+                {
+                    ApplyLoggingLevelToLocalServer(
+                        global::ASCOM.MtsMTS3Telescope.Telescope.TelescopeHardware.CurrentLoggingLevel);
+                }
+                catch (Exception)
+                {
+                    // Logging configuration is optional and must never block Local Server startup.
+                    ApplyLoggingLevelToLocalServer(
+                        global::MTS3.Core.LoggingProtocol.LoggingLevel.Off);
+                }
             }
 
             TL.LogMessage("Main", $"Server started");
@@ -1617,7 +1644,7 @@ namespace ASCOM.LocalServer
 
             if (args.Length > 0)
             {
-                switch (args[0].ToLower())
+                switch (args[0].ToLowerInvariant())
                 {
                     case "-embedding":
                         TL.LogMessage("ProcessArguments", $"Started by COM: {args[0]}");
