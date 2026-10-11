@@ -6,18 +6,20 @@
 ; IMPORTANT: Keep this AppID unchanged across future releases.
 AppID={{8ae0088d-01e0-4202-8991-7ae9a1afa357}
 AppName=MTS3-ASCOM Telescope Driver
-AppVerName=MTS3-ASCOM Telescope Driver 1.2.0
-AppVersion=1.2.0
+AppVerName=MTS3-ASCOM Telescope Driver 1.2.1
+AppVersion=1.2.1
 AppPublisher=MTS3-ASCOM Project
-VersionInfoVersion=1.2.0.0
+VersionInfoVersion=1.2.1.0
 MinVersion=10.0.17763
 DefaultDirName="{commoncf}\ASCOM\Telescope\MTS3-ASCOM"
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 OutputDir="..\releases"
-OutputBaseFilename="MTS3-ASCOM-1.2.0-Setup"
+OutputBaseFilename="MTS3-ASCOM-1.2.1-Setup"
 Compression=lzma
 SolidCompression=yes
+SetupLogging=yes
+UninstallLogging=yes
 ; Put there by Platform if Driver Installer Support selected
 LicenseFile="..\LICENSE"
 ; {commoncf}\ASCOM\Uninstall\Telescope folder created by Platform, always
@@ -46,7 +48,7 @@ Name: "{autoprograms}\MTS3-ASCOM\MTS3-ASCOM Center"; Filename: "{app}\MTS3.Ascom
 ; This helps to give a clean uninstall
 
 ; Only for .NET local-server drivers
-Filename: "{app}\ASCOM.MtsMTS3Telescope.exe"; Parameters: "/unregister"; RunOnceId: "MTS3-ASCOM-Unregister"
+Filename: "{cmd}"; Parameters: "/D /C exit /B 0"; Flags: runhidden; RunOnceId: "MTS3-ASCOM-Unregister"
 
 
 
@@ -68,7 +70,10 @@ begin
          Result := StrToFloat(PlatVerString); // Create a double from the X.Y Platform version string
       end;
    except
-      ShowExceptionMessage;
+      Log('INS-04: ASCOM Platform version check exception: ' +
+          GetExceptionMessage);
+      if not WizardSilent() then
+        ShowExceptionMessage;
       Result:= -1.0; // Indicate in the return value that an exception was generated
    end;
 end;
@@ -79,16 +84,31 @@ end;
 function InitializeSetup(): Boolean;
 var
    PlatformVersionNumber : double;
- begin
+begin
    Result := FALSE;  // Assume failure
-   PlatformVersionNumber := PlatformVersion(); // Get the installed Platform version as a double
-   If PlatformVersionNumber >= REQUIRED_PLATFORM_VERSION then	// Check whether we have the minimum required Platform or newer
+   PlatformVersionNumber := PlatformVersion();
+
+   if PlatformVersionNumber >= REQUIRED_PLATFORM_VERSION then
       Result := TRUE
    else
+   begin
       if PlatformVersionNumber = 0.0 then
-         MsgBox('No ASCOM Platform is installed. Please install Platform ' + Format('%3.1f', [REQUIRED_PLATFORM_VERSION]) + ' or later from https://www.ascom-standards.org', mbCriticalError, MB_OK)
+      begin
+         Log('INS-04: ASCOM Platform not installed. Required version: ' +
+             Format('%3.1f', [REQUIRED_PLATFORM_VERSION]));
+         if not WizardSilent() then
+            MsgBox('No ASCOM Platform is installed. Please install Platform ' + Format('%3.1f', [REQUIRED_PLATFORM_VERSION]) + ' or later from https://www.ascom-standards.org', mbCriticalError, MB_OK);
+      end
       else
-         MsgBox('ASCOM Platform ' + Format('%3.1f', [REQUIRED_PLATFORM_VERSION]) + ' or later is required, but Platform '+ Format('%3.1f', [PlatformVersionNumber]) + ' is installed. Please install the latest Platform before continuing; you will find it at https://www.ascom-standards.org', mbCriticalError, MB_OK);
+      begin
+         Log('INS-04: ASCOM Platform requirement failed. Detected: ' +
+             Format('%3.1f', [PlatformVersionNumber]) +
+             ', required: ' +
+             Format('%3.1f', [REQUIRED_PLATFORM_VERSION]));
+         if not WizardSilent() then
+            MsgBox('ASCOM Platform ' + Format('%3.1f', [REQUIRED_PLATFORM_VERSION]) + ' or later is required, but Platform '+ Format('%3.1f', [PlatformVersionNumber]) + ' is installed. Please install the latest Platform before continuing; you will find it at https://www.ascom-standards.org', mbCriticalError, MB_OK);
+      end;
+   end;
 end;
 
 //
@@ -158,4 +178,94 @@ begin
     Result := 0
   else
     Result := 1001;
+end;
+
+// INS-03: Check driver unregistration before removing files.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
+  Started: Boolean;
+  Choice: Integer;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+
+  while True do
+  begin
+    ResultCode := -1;
+    Started := False;
+
+    try
+      Started := Exec(
+        ExpandConstant('{app}\ASCOM.MtsMTS3Telescope.exe'),
+        '/unregister',
+        ExpandConstant('{app}'),
+        SW_SHOWNORMAL,
+        ewWaitUntilTerminated,
+        ResultCode);
+    except
+      Log('INS-03: Exception launching unregistration: ' +
+          GetExceptionMessage);
+    end;
+
+    if Started then
+    begin
+      if ResultCode = 0 then
+      begin
+        Log('INS-03: Driver unregistration completed.');
+        Exit;
+      end;
+
+      if ResultCode = 2 then
+      begin
+        Log('INS-03: Driver unregistered with ASCOM Profile warning.');
+
+        if not UninstallSilent() then
+          MsgBox(
+            'The driver COM registration was removed, but an ASCOM ' +
+            'Profile cleanup warning occurred.' + #13#10#13#10 +
+            'Uninstallation will continue. Review the uninstall log ' +
+            'and check for remaining ASCOM Profile entries.',
+            mbInformation, MB_OK);
+
+        Exit;
+      end;
+
+      Log(Format('INS-03: Unregistration returned failure code %d.', [ResultCode]));
+    end
+    else
+    begin
+      Log(Format('INS-03: Unregistration could not start. Code %d.', [ResultCode]));
+    end;
+
+    // Never choose file-only removal automatically.
+    if UninstallSilent() then
+    begin
+      Log('INS-03: Aborting silent uninstall after unregister failure.');
+      Abort;
+    end;
+
+    Choice := MsgBox(
+      'MTS3-ASCOM driver unregistration failed.' + #13#10#13#10 +
+      'Abort: stop uninstall and preserve the files.' + #13#10 +
+      'Retry: attempt driver unregistration again.' + #13#10 +
+      'Ignore: remove installed files anyway. COM and ASCOM ' +
+      'registrations may remain and require manual repair.',
+      mbCriticalError, MB_ABORTRETRYIGNORE);
+
+    if Choice = IDRETRY then
+    begin
+      Log('INS-03: User requested unregister retry.');
+    end
+    else if Choice = IDIGNORE then
+    begin
+      Log('INS-03: User explicitly selected file-only removal.');
+      Exit;
+    end
+    else
+    begin
+      Log('INS-03: User aborted uninstallation.');
+      Abort;
+    end;
+  end;
 end;

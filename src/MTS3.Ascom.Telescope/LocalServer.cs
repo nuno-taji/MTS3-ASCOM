@@ -29,6 +29,13 @@ using Microsoft.Win32;
 
 namespace ASCOM.LocalServer
 {
+    internal enum UnregistrationOutcome
+    {
+        Completed = 0,
+        Failed = 1,
+        ProfileWarning = 2
+    }
+
     public static class Server
     {
 
@@ -44,6 +51,7 @@ namespace ASCOM.LocalServer
         private static string localServerAppId = "{a10a8b87-79c4-4812-85bd-3d23789b9877}"; // Our AppId
         private static readonly Object lockObject = new object(); // Counter lock object
         private static TraceLogger TL; // TraceLogger for Local Server diagnostic logging.
+        private static bool registrationOrUnregistrationCommand; // Explicit register/unregister command mode.
         private static Task GCTask; // The garbage collection task
         private static CancellationTokenSource GCTokenSource; // Token source used to end periodic garbage collection.
 
@@ -75,6 +83,43 @@ namespace ASCOM.LocalServer
             }
         }
 
+        private static bool ShouldDisplayRegistrationFailureDialog(bool isRegistrationCommand)
+        {
+            return !isRegistrationCommand;
+        }
+
+        // Diagnostic failures must never determine registration results.
+        private static void TryRegistrationDiagnostic(Action diagnostic)
+        {
+            try
+            {
+                diagnostic?.Invoke();
+            }
+            catch (Exception)
+            {
+                // Logging is optional for registration commands.
+            }
+        }
+
+        private static void TryDisposeRegistrationLogger(Action dispose)
+        {
+            try
+            {
+                dispose?.Invoke();
+            }
+            catch (Exception)
+            {
+                // Preserve the registration/unregistration exit code.
+            }
+        }
+
+        private static void WriteLocalServerDiagnostic(Action diagnostic)
+        {
+            if (registrationOrUnregistrationCommand)
+                TryRegistrationDiagnostic(diagnostic);
+            else
+                diagnostic();
+        }
         internal static void ApplyLoggingLevelToLocalServer(
             global::MTS3.Core.LoggingProtocol.LoggingLevel level)
         {
@@ -706,10 +751,60 @@ namespace ASCOM.LocalServer
         [STAThread]
         static void Main(string[] args)
         {
+            registrationOrUnregistrationCommand = IsRegistrationOrUnregistrationCommand(args);
+            if (registrationOrUnregistrationCommand)
+            {
+                // Fail closed until registration or unregistration
+                // explicitly reports its outcome.
+                Environment.ExitCode = 1;
+
+                try
+                {
+                    // Diagnostics are optional. Even initialization
+                    // failure must not block the registration command.
+                    TryRegistrationDiagnostic(() =>
+                    {
+                        TL = new TraceLogger(
+                            "", "MtsMTS3Telescope.LocalServer");
+                        TL.Enabled = true;
+                    });
+
+                    TryRegistrationDiagnostic(
+                        () => TL?.LogMessage("Main", "Server started"));
+                    TryRegistrationDiagnostic(
+                        () => TL?.LogMessage("Main", "Loading drivers"));
+
+                    if (!PopulateListOfAscomDrivers())
+                        return;
+
+                    TryRegistrationDiagnostic(
+                        () => TL?.LogMessage(
+                            "Main", "Processing command-line arguments"));
+
+                    ProcessArguments(args);
+                }
+                catch (Exception ex)
+                {
+                    // Unexpected registration failures must return
+                    // failure even when diagnostics are unavailable.
+                    Environment.ExitCode = 1;
+                    TryRegistrationDiagnostic(
+                        () => TL?.LogMessageCrLf(
+                            "Main", $"Registration command failed: {ex}"));
+                }
+                finally
+                {
+                    TryDisposeRegistrationLogger(
+                        () => TL?.Dispose());
+                }
+
+                return;
+            }
+
             // Create the Local Server logger disabled until the configured Logging Level is known.
             TL = new TraceLogger("", "MtsMTS3Telescope.LocalServer")
             {
-                Enabled = false
+                Enabled = registrationOrUnregistrationCommand
             };
 
             if (!IsRegistrationOrUnregistrationCommand(args))
@@ -1187,30 +1282,35 @@ namespace ASCOM.LocalServer
                 // Iterate over the types identifying those which are drivers
                 foreach (Type type in types)
                 {
-                    TL.LogMessage("PopulateListOfAscomDrivers", $"Found type: {type.Name}");
+                    WriteLocalServerDiagnostic(() => TL?.LogMessage("PopulateListOfAscomDrivers", $"Found type: {type.Name}"));
 
                     // Check to see if this type has the ServedClassName attribute, which indicates that this is a driver class.
                     object[] attrbutes = type.GetCustomAttributes(typeof(ServedClassNameAttribute), false);
                     if (attrbutes.Length > 0) // There is a ServedClassName attribute on this class so it is a driver
                     {
-                        TL.LogMessage("PopulateListOfAscomDrivers", $"  {type.Name} is a driver assembly");
+                        WriteLocalServerDiagnostic(() => TL?.LogMessage("PopulateListOfAscomDrivers", $"  {type.Name} is a driver assembly"));
                         driverTypes.Add(type); // Add the driver type to the list
                     }
                 }
-                TL.BlankLine();
+                WriteLocalServerDiagnostic(() => TL?.BlankLine());
 
                 // Log discovered drivers
-                TL.LogMessage("PopulateListOfAscomDrivers", $"Found {driverTypes.Count} drivers");
+                WriteLocalServerDiagnostic(() => TL?.LogMessage("PopulateListOfAscomDrivers", $"Found {driverTypes.Count} drivers"));
                 foreach (Type type in driverTypes)
                 {
-                    TL.LogMessage("PopulateListOfAscomDrivers", $"Found Driver : {type.Name}");
+                    WriteLocalServerDiagnostic(() => TL?.LogMessage("PopulateListOfAscomDrivers", $"Found Driver : {type.Name}"));
                 }
-                TL.BlankLine();
+                WriteLocalServerDiagnostic(() => TL?.BlankLine());
             }
             catch (Exception e)
             {
-                TL.LogMessageCrLf("PopulateListOfAscomDrivers", $"Exception: {e}");
-                MessageBox.Show($"Failed to load served COM class assembly from within this local server - {e.Message}", "Rotator Simulator", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                if (registrationOrUnregistrationCommand)
+                    TryRegistrationDiagnostic(() => TL?.LogMessageCrLf(
+                        "PopulateListOfAscomDrivers", $"Exception: {e}"));
+                else
+                    TL.LogMessageCrLf("PopulateListOfAscomDrivers", $"Exception: {e}");
+                if (ShouldDisplayRegistrationFailureDialog(registrationOrUnregistrationCommand))
+                    MessageBox.Show($"Failed to load served COM class assembly from within this local server - {e.Message}", "Rotator Simulator", MessageBoxButtons.OK, MessageBoxIcon.Stop);
                 return false;
             }
 
@@ -1239,7 +1339,7 @@ namespace ASCOM.LocalServer
 
             if (driverTypes == null || driverTypes.Count == 0)
             {
-                TL.LogMessage("RegisterObjects", "No ASCOM drivers found for registration.");
+                WriteLocalServerDiagnostic(() => TL?.LogMessage("RegisterObjects", "No ASCOM drivers found for registration."));
                 return false;
             }
 
@@ -1255,7 +1355,7 @@ namespace ASCOM.LocalServer
             // Set the local server's DCOM/AppID information
             try
             {
-                TL.LogMessage("RegisterObjects", $"Setting local server's APPID");
+                WriteLocalServerDiagnostic(() => TL?.LogMessage("RegisterObjects", $"Setting local server's APPID"));
 
                 // Set HKCR\APPID\appid
                 using (RegistryKey appIdKey = Registry.ClassesRoot.CreateSubKey($"APPID\\{localServerAppId}"))
@@ -1271,19 +1371,20 @@ namespace ASCOM.LocalServer
                 {
                     exeNameKey.SetValue("AppID", localServerAppId);
                 }
-                TL.LogMessage("RegisterObjects", $"APPID set successfully");
+                WriteLocalServerDiagnostic(() => TL?.LogMessage("RegisterObjects", $"APPID set successfully"));
             }
             catch (Exception ex)
             {
-                TL.LogMessageCrLf("RegisterObjects", $"Setting AppID exception: {ex}");
-                MessageBox.Show("Error while registering the server:\n" + ex.ToString(), "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                TryRegistrationDiagnostic(() => TL?.LogMessageCrLf("RegisterObjects", $"Setting AppID exception: {ex}"));
+                if (ShouldDisplayRegistrationFailureDialog(registrationOrUnregistrationCommand))
+                    MessageBox.Show("Error while registering the server:\n" + ex.ToString(), "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
                 return false;
             }
 
             // Register each discovered driver
             foreach (Type driverType in driverTypes)
             {
-                TL.LogMessage("RegisterObjects", $"Creating COM registration for {driverType.Name}");
+                WriteLocalServerDiagnostic(() => TL?.LogMessage("RegisterObjects", $"Creating COM registration for {driverType.Name}"));
                 bool bFail = false;
                 try
                 {
@@ -1291,7 +1392,7 @@ namespace ASCOM.LocalServer
                     string clsId = Marshal.GenerateGuidForType(driverType).ToString("B");
                     string progId = Marshal.GenerateProgIdForType(driverType);
                     string deviceType = driverType.Name; // Generate device type from the Class name
-                    TL.LogMessage("RegisterObjects", $"Assembly title: {assemblyTitle}, ASsembly description: {assemblyDescription}, CLSID: {clsId}, ProgID: {progId}, Device type: {deviceType}");
+                    WriteLocalServerDiagnostic(() => TL?.LogMessage("RegisterObjects", $"Assembly title: {assemblyTitle}, ASsembly description: {assemblyDescription}, CLSID: {clsId}, ProgID: {progId}, Device type: {deviceType}"));
 
                     using (RegistryKey clsIdKey = Registry.ClassesRoot.CreateSubKey($"CLSID\\{clsId}"))
                     {
@@ -1327,7 +1428,7 @@ namespace ASCOM.LocalServer
                     // Pull the display name from the ServedClassName attribute.
                     assemblyTitleAttribute = Attribute.GetCustomAttribute(driverType, typeof(ServedClassNameAttribute));
                     string chooserName = ((ServedClassNameAttribute)assemblyTitleAttribute).DisplayName ?? "MultiServer";
-                    TL.LogMessage("RegisterObjects", $"Registering {chooserName} ({driverType.Name}) in Profile");
+                    WriteLocalServerDiagnostic(() => TL?.LogMessage("RegisterObjects", $"Registering {chooserName} ({driverType.Name}) in Profile"));
 
                     using (var profile = new Profile())
                     {
@@ -1337,8 +1438,9 @@ namespace ASCOM.LocalServer
                 }
                 catch (Exception ex)
                 {
-                    TL.LogMessageCrLf("RegisterObjects", $"Driver registration exception: {ex}");
-                    MessageBox.Show("Error while registering the server:\n" + ex.ToString(), "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
+                    TryRegistrationDiagnostic(() => TL?.LogMessageCrLf("RegisterObjects", $"Driver registration exception: {ex}"));
+                    if (ShouldDisplayRegistrationFailureDialog(registrationOrUnregistrationCommand))
+                        MessageBox.Show("Error while registering the server:\n" + ex.ToString(), "ASCOM.MtsMTS3Telescope.Telescope", MessageBoxButtons.OK, MessageBoxIcon.Stop);
                     bFail = true;
                 }
 
@@ -1352,57 +1454,178 @@ namespace ASCOM.LocalServer
         /// <summary>
         /// Unregister drivers contained in this local server. (Must run as administrator.)
         /// </summary>
-        private static void UnregisterObjects()
+        private static UnregistrationOutcome UnregisterObjects()
         {
-            // Request administrator privilege if we don't already have it
-            if (!IsAdministrator)
+            // Never perform COM deletion without discovered drivers.
+            if (driverTypes == null || driverTypes.Count == 0)
+                return UnregistrationOutcome.Failed;
+
+            try
             {
-                ElevateSelf("/unregister");
-                return;
+                // /unregister is used for actual uninstallation.
+                // Upgrades do not invoke this command.
+                return ExecuteUnregistration(
+                    driverTypes,
+                    localServerAppId.ToString(),
+                    System.IO.Path.GetFileName(Application.ExecutablePath),
+                    () => IsAdministrator,
+                    ElevateUnregistration,
+                    key => Registry.ClassesRoot.DeleteSubKey(key, false),
+                    (deviceType, progId) =>
+                    {
+                        using (var profile = new Profile())
+                        {
+                            profile.DeviceType = deviceType;
+                            return profile.IsRegistered(progId);
+                        }
+                    },
+                    (deviceType, progId) =>
+                    {
+                        using (var profile = new Profile())
+                        {
+                            profile.DeviceType = deviceType;
+                            profile.Unregister(progId);
+                        }
+                    },
+                    message => TL.LogMessageCrLf(
+                        "UnregisterObjects", message));
             }
-
-            // If we reach here, we're running elevated
-
-            // Delete the Local Server's DCOM/AppID information
-            Registry.ClassesRoot.DeleteSubKey($"APPID\\{localServerAppId}", false);
-            Registry.ClassesRoot.DeleteSubKey($"APPID\\{Application.ExecutablePath.Substring(Application.ExecutablePath.LastIndexOf('\\') + 1)}", false);
-
-            // Delete each driver's COM registration
-            foreach (Type driverType in driverTypes)
+            catch (Exception ex)
             {
-                TL.LogMessage("UnregisterObjects", $"Removing COM registration for {driverType.Name}");
-
-                string clsId = Marshal.GenerateGuidForType(driverType).ToString("B");
-                string progId = Marshal.GenerateProgIdForType(driverType);
-
-                // Remove ProgID entries
-                Registry.ClassesRoot.DeleteSubKey($"{progId}\\CLSID", false);
-                Registry.ClassesRoot.DeleteSubKey(progId, false);
-
-                // Remove CLSID entries
-                Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}\\Implemented Categories\\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}}", false);
-                Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}\\Implemented Categories", false);
-                Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}\\ProgId", false);
-                Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}\\LocalServer32", false);
-                Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}\\Programmable", false);
-                Registry.ClassesRoot.DeleteSubKey($"CLSID\\{clsId}", false);
-
-                // Explicit /unregister represents a real driver uninstall.
-                // Version upgrades do not call /unregister, so device configuration
-                // is preserved during upgrades but removed during a true uninstall.
                 try
                 {
-                    TL.LogMessage("UnregisterObjects", $"Deleting ASCOM Profile registration for {driverType.Name} ({progId})");
-                    using (var profile = new Profile())
+                    TL.LogMessageCrLf(
+                        "UnregisterObjects",
+                        $"Unregistration adapter failed: {ex}");
+                }
+                catch (Exception)
+                {
+                    // A logging failure must not hide a fatal result.
+                }
+
+                return UnregistrationOutcome.Failed;
+            }
+        }
+
+        /// <summary>
+        /// Execute unregistration using explicitly supplied operations.
+        /// No Windows, ASCOM, or process side effects are performed directly.
+        /// </summary>
+        internal static UnregistrationOutcome ExecuteUnregistration(
+            IEnumerable discoveredDrivers,
+            string appId,
+            string executableName,
+            Func<bool> isAdministrator,
+            Func<UnregistrationOutcome> elevateUnregistration,
+            Action<string> deleteComKey,
+            Func<string, string, bool> isProfileRegistered,
+            Action<string, string> unregisterProfile,
+            Action<string> diagnostic)
+        {
+            // Never fall back to real operations when a delegate is missing.
+            if (isAdministrator == null)
+                throw new ArgumentNullException(nameof(isAdministrator));
+            if (elevateUnregistration == null)
+                throw new ArgumentNullException(nameof(elevateUnregistration));
+            if (deleteComKey == null)
+                throw new ArgumentNullException(nameof(deleteComKey));
+            if (isProfileRegistered == null)
+                throw new ArgumentNullException(nameof(isProfileRegistered));
+            if (unregisterProfile == null)
+                throw new ArgumentNullException(nameof(unregisterProfile));
+            if (diagnostic == null)
+                throw new ArgumentNullException(nameof(diagnostic));
+
+            // Reject missing drivers before calling any supplied operation.
+            if (discoveredDrivers == null)
+                return UnregistrationOutcome.Failed;
+
+            var drivers = new System.Collections.Generic.List<Type>();
+
+            try
+            {
+                foreach (object item in discoveredDrivers)
+                {
+                    Type driverType = item as Type;
+                    if (driverType == null)
+                        return UnregistrationOutcome.Failed;
+
+                    drivers.Add(driverType);
+                }
+
+                if (drivers.Count == 0)
+                    return UnregistrationOutcome.Failed;
+
+                if (string.IsNullOrWhiteSpace(appId) ||
+                    string.IsNullOrWhiteSpace(executableName))
+                    return UnregistrationOutcome.Failed;
+
+                // The parent never performs deletions without elevation.
+                if (!isAdministrator())
+                    return elevateUnregistration();
+
+                UnregistrationOutcome outcome = UnregistrationOutcome.Completed;
+
+                // Existing COM deletion order is preserved.
+                deleteComKey($"APPID\\{appId}");
+                deleteComKey($"APPID\\{executableName}");
+
+                foreach (Type driverType in drivers)
+                {
+                    string clsId =
+                        Marshal.GenerateGuidForType(driverType).ToString("B");
+                    string progId =
+                        Marshal.GenerateProgIdForType(driverType);
+
+                    deleteComKey($"{progId}\\CLSID");
+                    deleteComKey(progId);
+
+                    deleteComKey($"CLSID\\{clsId}\\Implemented Categories\\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}}");
+                    deleteComKey($"CLSID\\{clsId}\\Implemented Categories");
+                    deleteComKey($"CLSID\\{clsId}\\ProgId");
+                    deleteComKey($"CLSID\\{clsId}\\LocalServer32");
+                    deleteComKey($"CLSID\\{clsId}\\Programmable");
+                    deleteComKey($"CLSID\\{clsId}");
+
+                    // A Profile-only failure must not block file removal.
+                    // COM deletion failures remain fatal.
+                    try
                     {
-                        profile.DeviceType = driverType.Name;
-                        profile.Unregister(progId);
+                        if (isProfileRegistered(driverType.Name, progId))
+                            unregisterProfile(driverType.Name, progId);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Preserve warning even if diagnostic logging fails.
+                        outcome = UnregistrationOutcome.ProfileWarning;
+
+                        try
+                        {
+                            diagnostic(
+                                $"ASCOM Profile unregistration warning for {driverType.Name} ({progId}): {ex}");
+                        }
+                        catch (Exception)
+                        {
+                            // Do not lose the warning state.
+                        }
                     }
                 }
-                catch (Exception ex)
+
+                return outcome;
+            }
+            catch (Exception ex)
+            {
+                // Logging failure must not conceal the original failure.
+                try
                 {
-                    TL.LogMessageCrLf("UnregisterObjects", $"ASCOM Profile unregister exception: {ex}");
+                    diagnostic($"Unregistration failed: {ex}");
                 }
+                catch (Exception)
+                {
+                    // Keep the original failure result.
+                }
+
+                return UnregistrationOutcome.Failed;
             }
         }
 
@@ -1447,8 +1670,72 @@ namespace ASCOM.LocalServer
             }
             catch (Exception ex)
             {
-                TL.LogMessageCrLf("ElevateRegistration", $"Elevation failed: {ex}");
+                TryRegistrationDiagnostic(() => TL?.LogMessageCrLf("ElevateRegistration", $"Elevation failed: {ex}"));
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Convert child-process exit codes to unregistration outcomes.
+        /// Unknown codes are failures, never successes.
+        /// </summary>
+        private static UnregistrationOutcome DecodeUnregistrationExitCode(
+            int exitCode)
+        {
+            switch (exitCode)
+            {
+                case 0:
+                    return UnregistrationOutcome.Completed;
+
+                case 2:
+                    return UnregistrationOutcome.ProfileWarning;
+
+                case 1:
+                default:
+                    return UnregistrationOutcome.Failed;
+            }
+        }
+
+        /// <summary>
+        /// Elevate unregistration and preserve the child's outcome.
+        /// </summary>
+        private static UnregistrationOutcome ElevateUnregistration()
+        {
+            ProcessStartInfo info = new ProcessStartInfo
+            {
+                Arguments = "/unregister",
+                WorkingDirectory = Environment.CurrentDirectory,
+                FileName = Application.ExecutablePath,
+                Verb = "runas"
+            };
+
+            try
+            {
+                using (Process process = Process.Start(info))
+                {
+                    if (process == null)
+                        return UnregistrationOutcome.Failed;
+
+                    process.WaitForExit();
+
+                    return DecodeUnregistrationExitCode(
+                        process.ExitCode);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    TL.LogMessageCrLf(
+                        "ElevateUnregistration",
+                        $"Elevation failed: {ex}");
+                }
+                catch (Exception)
+                {
+                    // Logging failure must not hide the failure.
+                }
+
+                return UnregistrationOutcome.Failed;
             }
         }
 
@@ -1701,7 +1988,7 @@ namespace ASCOM.LocalServer
                     case @"/register":
                     case "-regserver": // Emulate VB6
                     case @"/regserver":
-                        TL.LogMessage("ProcessArguments", $"Registering drivers: {args[0]}");
+                        WriteLocalServerDiagnostic(() => TL?.LogMessage("ProcessArguments", $"Registering drivers: {args[0]}"));
                         Environment.ExitCode = RegisterObjects() ? 0 : 1;
                         returnStatus = false; // Terminate on return
                         break;
@@ -1710,8 +1997,8 @@ namespace ASCOM.LocalServer
                     case @"/unregister":
                     case "-unregserver": // Emulate VB6
                     case @"/unregserver":
-                        TL.LogMessage("ProcessArguments", $"Unregistering drivers: {args[0]}");
-                        UnregisterObjects(); //Unregister each served object
+                        WriteLocalServerDiagnostic(() => TL?.LogMessage("ProcessArguments", $"Unregistering drivers: {args[0]}"));
+                        Environment.ExitCode = (int)UnregisterObjects(); //Unregister each served object
                         returnStatus = false; // Terminate on return
                         break;
 

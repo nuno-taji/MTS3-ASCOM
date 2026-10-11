@@ -22,7 +22,7 @@ namespace MTS3.Ascom.Center.Tests
                     method.Invoke(null, null));
 
             Assert.Equal(
-                "Version 1.2.0",
+                "Version 1.2.1",
                 text);
         }
 
@@ -96,11 +96,11 @@ namespace MTS3.Ascom.Center.Tests
                 versionBlock.Value);
 
             Assert.DoesNotContain(
-                "Text=\"Version 1.2.0\"",
+                "Text=\"Version 1.2.1\"",
                 versionBlock.Value);
 
             Assert.DoesNotContain(
-                "Text=\"v1.2.0\"",
+                "Text=\"v1.2.1\"",
                 versionBlock.Value);
         }
 

@@ -22,19 +22,19 @@ namespace MTS3.Ascom.Center.Tests
                 installer);
 
             Assert.Contains(
-                "AppVerName=MTS3-ASCOM Telescope Driver 1.2.0",
+                "AppVerName=MTS3-ASCOM Telescope Driver 1.2.1",
                 installer);
 
             Assert.Contains(
-                "AppVersion=1.2.0",
+                "AppVersion=1.2.1",
                 installer);
 
             Assert.Contains(
-                "VersionInfoVersion=1.2.0.0",
+                "VersionInfoVersion=1.2.1.0",
                 installer);
 
             Assert.Contains(
-                @"OutputBaseFilename=""MTS3-ASCOM-1.2.0-Setup""",
+                @"OutputBaseFilename=""MTS3-ASCOM-1.2.1-Setup""",
                 installer);
 
             Assert.Contains(
@@ -109,7 +109,7 @@ namespace MTS3.Ascom.Center.Tests
                     installer,
                     "[UninstallRun]");
 
-            Assert.Contains(
+            Assert.DoesNotContain(
                 @"/unregister",
                 uninstallRunSection);
 
@@ -137,7 +137,180 @@ namespace MTS3.Ascom.Center.Tests
             Assert.Contains("GetCustomSetupExitCode", codeSection);
 
             string uninstallSection = GetSection(installer, "[UninstallRun]");
-            Assert.Contains(@"/unregister", uninstallSection);
+            Assert.DoesNotContain(@"/unregister", uninstallSection);
+        }
+
+        [Fact]
+        public void Installer_UnregistrationUsesCheckedUninstallHook()
+        {
+            string installer = File.ReadAllText(FindInstallerPath());
+            string code = GetSection(installer, "[Code]");
+
+            const string signature =
+                "procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);";
+
+            Assert.Contains(signature, code);
+
+            int start = code.IndexOf(
+                signature, StringComparison.Ordinal);
+
+            string hook = code.Substring(start);
+
+            Assert.Contains("usUninstall", hook);
+            Assert.Contains("Exec(", hook);
+            Assert.Contains("'/unregister'", hook);
+            Assert.Contains("ewWaitUntilTerminated", hook);
+            Assert.Contains("ResultCode = 0", hook);
+            Assert.Contains("ResultCode = 2", hook);
+            Assert.Contains("UninstallSilent()", hook);
+            Assert.Contains("MB_ABORTRETRYIGNORE", hook);
+            Assert.Contains("Abort;", hook);
+        }
+
+        [Fact]
+        public void Installer_NeutralizesHistoricalUninstallRun()
+        {
+            string installer = File.ReadAllText(FindInstallerPath());
+            string section = GetSection(installer, "[UninstallRun]");
+
+            Assert.Contains(
+                @"RunOnceId: ""MTS3-ASCOM-Unregister""",
+                section);
+
+            // A new entry must replace the historical direct command.
+            Assert.DoesNotContain(@"/unregister", section);
+
+            // Explicit harmless command with the same RunOnceId.
+            Assert.Contains(
+                @"Filename: ""{cmd}""",
+                section);
+
+            Assert.Contains(
+                @"/D /C exit /B 0",
+                section);
+        }
+
+        [Fact]
+        public void Installer_UninstallLoggingEnabled()
+        {
+            string installer =
+                File.ReadAllText(FindInstallerPath());
+
+            string setup =
+                GetSection(installer, "[Setup]");
+
+            Assert.Contains(
+                "UninstallLogging=yes",
+                setup);
+
+            Assert.Equal(
+                1,
+                CountOccurrences(
+                    setup,
+                    "UninstallLogging=yes"));
+        }
+
+        [Fact]
+        public void Installer_SetupLoggingEnabled()
+        {
+            string installer =
+                File.ReadAllText(FindInstallerPath());
+
+            string setup = GetSection(installer, "[Setup]");
+
+            Assert.Contains("SetupLogging=yes", setup);
+
+            Assert.Equal(
+                1,
+                CountOccurrences(setup, "SetupLogging=yes"));
+        }
+
+        [Fact]
+        public void Installer_PlatformVersionException_IsSilentSafe()
+        {
+            string code = GetSection(
+                File.ReadAllText(FindInstallerPath()),
+                "[Code]");
+
+            int start = code.IndexOf(
+                "function PlatformVersion(): Double;",
+                StringComparison.Ordinal);
+
+            int end = code.IndexOf(
+                "function InitializeSetup(): Boolean;",
+                StringComparison.Ordinal);
+
+            Assert.True(start >= 0 && end > start);
+
+            string platform = code.Substring(
+                start, end - start);
+
+            // Failure diagnostics must be written without
+            // depending on an interactive message box.
+            Assert.Contains("GetExceptionMessage", platform);
+            Assert.Contains("Log(", platform);
+
+            // The legacy exception popup must be interactive-only.
+            Assert.Matches(
+                @"if\s+not\s+WizardSilent\s*\(\s*\)\s+" +
+                @"then\s+ShowExceptionMessage\s*;",
+                platform);
+        }
+
+        [Fact]
+        public void Installer_PlatformRequirementFailure_IsSilentSafe()
+        {
+            string code = GetSection(
+                File.ReadAllText(FindInstallerPath()),
+                "[Code]");
+
+            int start = code.IndexOf(
+                "function InitializeSetup(): Boolean;",
+                StringComparison.Ordinal);
+
+            int end = code.IndexOf(
+                "// INS-02:",
+                start,
+                StringComparison.Ordinal);
+
+            Assert.True(start >= 0 && end > start);
+
+            string initialization = code.Substring(
+                start, end - start);
+
+            // Retain the two existing interactive error cases.
+            Assert.Equal(
+                2,
+                System.Text.RegularExpressions.Regex.Matches(
+                    initialization,
+                    @"\bMsgBox\s*\("
+                ).Count);
+
+            // Each error case must have an explicit silent guard.
+            Assert.Equal(
+                2,
+                System.Text.RegularExpressions.Regex.Matches(
+                    initialization,
+                    @"if\s+not\s+WizardSilent\s*\(\s*\)" +
+                    @"\s+then\s+MsgBox\s*\("
+                ).Count);
+
+            // Both prerequisite failures must leave diagnostics.
+            Assert.Equal(
+                2,
+                System.Text.RegularExpressions.Regex.Matches(
+                    initialization,
+                    @"\bLog\s*\("
+                ).Count);
+
+            // Preserve the prerequisite check and failure return.
+            Assert.Contains(
+                "PlatformVersionNumber >= REQUIRED_PLATFORM_VERSION",
+                initialization);
+
+            Assert.Contains(
+                "Result := FALSE",
+                initialization);
         }
 
         private static string FindInstallerPath()
