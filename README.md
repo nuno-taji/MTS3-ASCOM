@@ -26,7 +26,7 @@ compatibility claim about the LXP driver.
 ## Requirements
 
 - Windows 10 (tested environment)
-- ASCOM Platform 7
+- ASCOM Platform 7 (tested with version 7.1.3.4851)
 - .NET Framework 4.8
 - MTS-3 controller with a compatible RS-232 connection
 
