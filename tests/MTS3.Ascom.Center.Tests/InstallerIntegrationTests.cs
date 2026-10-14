@@ -168,6 +168,108 @@ namespace MTS3.Ascom.Center.Tests
         }
 
         [Fact]
+        public void Installer_RegistrationFailure_DefaultsToFailureAndReturns1001()
+        {
+            string code = GetSection(
+                File.ReadAllText(FindInstallerPath()), "[Code]");
+
+            int start = code.IndexOf(
+                "procedure CurStepChanged(CurStep: TSetupStep);",
+                StringComparison.Ordinal);
+            int end = code.IndexOf(
+                "procedure CurPageChanged(CurPageID: Integer);",
+                StringComparison.Ordinal);
+            int exitStart = code.IndexOf(
+                "function GetCustomSetupExitCode: Integer;",
+                StringComparison.Ordinal);
+            int exitEnd = code.IndexOf(
+                "// INS-03:", StringComparison.Ordinal);
+
+            Assert.True(start >= 0 && end > start &&
+                exitStart > end && exitEnd > exitStart);
+
+            string registration = code.Substring(start, end - start);
+            string exitMapping = code.Substring(
+                exitStart, exitEnd - exitStart);
+
+            // An actual post-install attempt starts in failure state.
+            Assert.Matches(
+                @"(?s)if\s+CurStep\s*<>\s*ssPostInstall\s+then\s+Exit\s*;\s*RegistrationState\s*:=\s*2\s*;\s*try",
+                registration);
+
+            // Wait for /register and inspect the child exit code.
+            Assert.Matches(
+                @"(?s)Started\s*:=\s*Exec\s*\(.*?'/register'.*?ewWaitUntilTerminated\s*,\s*ResultCode\s*\)\s*;",
+                registration);
+
+            // Only a started process returning zero sets success.
+            Assert.Matches(
+                @"(?s)if\s+Started\s+then\s+begin\s+if\s+ResultCode\s*=\s*0\s+then\s+begin\s+RegistrationState\s*:=\s*1\s*;",
+                registration);
+
+            Assert.True(
+                System.Text.RegularExpressions.Regex.Matches(
+                    registration,
+                    @"RegistrationState\s*:=\s*1\s*;").Count == 1,
+                "Success state must be assigned exactly once.");
+
+            // All states except explicit success produce setup code 1001.
+            Assert.Matches(
+                @"(?s)if\s+RegistrationState\s*=\s*1\s+then\s+Result\s*:=\s*0\s+else\s+Result\s*:=\s*1001\s*;",
+                exitMapping);
+        }
+
+        [Fact]
+        public void Installer_UnregistrationFailure_RequiresAbortOrExplicitIgnore()
+        {
+            string code = GetSection(
+                File.ReadAllText(FindInstallerPath()), "[Code]");
+
+            int start = code.IndexOf(
+                "procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);",
+                StringComparison.Ordinal);
+
+            Assert.True(start >= 0);
+
+            string hook = code.Substring(start);
+
+            // The guard runs before uninstall file removal.
+            Assert.Matches(
+                @"(?s)if\s+CurUninstallStep\s*<>\s*usUninstall\s+then\s+Exit\s*;\s*while\s+True\s+do\s+begin",
+                hook);
+
+            // Only success and ProfileWarning exit automatically.
+            Assert.Matches(
+                @"(?s)if\s+ResultCode\s*=\s*0\s+then\s+begin.*?\bExit\s*;\s*end\s*;\s*if\s+ResultCode\s*=\s*2\s+then\s+begin.*?\bExit\s*;\s*end\s*;",
+                hook);
+
+            int failureCode = hook.IndexOf(
+                "Unregistration returned failure code",
+                StringComparison.Ordinal);
+            int launchFailure = hook.IndexOf(
+                "Unregistration could not start",
+                StringComparison.Ordinal);
+            int silentGuard = hook.IndexOf(
+                "if UninstallSilent() then",
+                StringComparison.Ordinal);
+
+            Assert.True(failureCode >= 0 &&
+                launchFailure > failureCode &&
+                silentGuard > launchFailure);
+
+            // Silent failure must abort rather than remove files.
+            Assert.Matches(
+                @"(?s)if\s+UninstallSilent\(\)\s+then\s+begin\s+Log\('INS-03: Aborting silent uninstall after unregister failure\.'\)\s*;\s*Abort\s*;\s*end\s*;\s*Choice\s*:=\s*MsgBox",
+                hook);
+
+            // Interactive file-only removal requires explicit Ignore.
+            // Retry loops again; all other selections abort.
+            Assert.Matches(
+                @"(?s)Choice\s*:=\s*MsgBox\s*\(.*?MB_ABORTRETRYIGNORE\s*\)\s*;\s*if\s+Choice\s*=\s*IDRETRY\s+then\s+begin\s+Log\('INS-03: User requested unregister retry\.'\)\s*;\s*end\s+else\s+if\s+Choice\s*=\s*IDIGNORE\s+then\s+begin\s+Log\('INS-03: User explicitly selected file-only removal\.'\)\s*;\s*Exit\s*;\s*end\s+else\s+begin\s+Log\('INS-03: User aborted uninstallation\.'\)\s*;\s*Abort\s*;",
+                hook);
+        }
+
+        [Fact]
         public void Installer_NeutralizesHistoricalUninstallRun()
         {
             string installer = File.ReadAllText(FindInstallerPath());
