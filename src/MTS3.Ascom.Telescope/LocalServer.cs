@@ -1411,7 +1411,7 @@ namespace ASCOM.LocalServer
 
                         using (RegistryKey localServer32Key = clsIdKey.CreateSubKey("LocalServer32"))
                         {
-                            localServer32Key.SetValue(null, Application.ExecutablePath);
+                            localServer32Key.SetValue(null, $"\"{Application.ExecutablePath}\"");
                         }
                     }
 

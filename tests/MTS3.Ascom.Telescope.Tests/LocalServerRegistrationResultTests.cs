@@ -1383,6 +1383,64 @@ namespace MTS3.Ascom.Telescope.Tests
             Assert.DoesNotContain("No ASCOM drivers found for registration.", unregistration);
         }
 
+        [Fact]
+        public void Registration_LocalServer32_QuotesExecutablePath()
+        {
+            string source = ReadLocalServerSource();
+
+            int start = source.IndexOf(
+                "private static bool RegisterObjects()",
+                StringComparison.Ordinal);
+
+            Assert.True(start >= 0, "RegisterObjects not found.");
+
+            int end = source.IndexOf(
+                "private static UnregistrationOutcome UnregisterObjects()",
+                start, StringComparison.Ordinal);
+
+            Assert.True(end > start, "Registration method end not found.");
+
+            string registration = source.Substring(start, end - start);
+
+            // The COM LocalServer32 default value must contain
+            // double quotes around the complete executable path.
+            const string expectedValue =
+                "localServer32Key.SetValue(null, $\"\\\"{Application.ExecutablePath}\\\"\");";
+
+            string expectedBlock =
+                @"using\s*\(\s*RegistryKey\s+localServer32Key\s*=\s*" +
+                @"clsIdKey\.CreateSubKey\s*\(\s*""LocalServer32""\s*\)\s*\)\s*" +
+                @"\{\s*" +
+                System.Text.RegularExpressions.Regex.Escape(expectedValue) +
+                @"\s*\}";
+
+            Assert.Matches(expectedBlock, registration);
+
+            // Removing both quotes must be detected.
+            string unquoted = registration.Replace(
+                expectedValue,
+                "localServer32Key.SetValue(null, Application.ExecutablePath);");
+
+            Assert.NotEqual(registration, unquoted);
+            Assert.DoesNotMatch(expectedBlock, unquoted);
+
+            // Removing the opening quote must be detected.
+            string missingOpeningQuote = registration.Replace(
+                expectedValue,
+                "localServer32Key.SetValue(null, $\"{Application.ExecutablePath}\\\"\");");
+
+            Assert.NotEqual(registration, missingOpeningQuote);
+            Assert.DoesNotMatch(expectedBlock, missingOpeningQuote);
+
+            // Removing the closing quote must be detected.
+            string missingClosingQuote = registration.Replace(
+                expectedValue,
+                "localServer32Key.SetValue(null, $\"\\\"{Application.ExecutablePath}\");");
+
+            Assert.NotEqual(registration, missingClosingQuote);
+            Assert.DoesNotMatch(expectedBlock, missingClosingQuote);
+        }
+
         private static string ReadLocalServerSource()
         {
             System.IO.DirectoryInfo? dir =
