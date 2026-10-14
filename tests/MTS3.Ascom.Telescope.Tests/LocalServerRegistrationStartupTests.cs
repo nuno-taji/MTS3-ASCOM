@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -53,7 +54,75 @@ namespace MTS3.Ascom.Telescope.Tests
                 "Repository source not found.");
         }
 
+        internal static bool TryGetRegistrationBranch(
+            string main,
+            out string branch,
+            out string normalStartup,
+            out int bodyStart)
+        {
+            branch = "";
+            normalStartup = "";
+            bodyStart = -1;
+
+            // Preserve offsets while ignoring comments and the string forms
+            // used in the current Main.
+            string code = Regex.Replace(
+                main,
+                @"//[^\r\n]*|/\*[\s\S]*?\*/|@""(?:""""|[^""])*""|""(?:\\.|[^""\\])*""",
+                match => new string(' ', match.Length));
+
+            Match header = Regex.Match(
+                code,
+                @"\A\s*static\s+void\s+Main\s*\(\s*string\[\]\s+args\s*\)\s*\{" +
+                @"\s*registrationOrUnregistrationCommand\s*=\s*" +
+                @"IsRegistrationOrUnregistrationCommand\s*\(\s*args\s*\)\s*;" +
+                @"\s*if\s*\(\s*registrationOrUnregistrationCommand\s*\)\s*\{");
+
+            if (!header.Success)
+                return false;
+
+            int open = header.Index + header.Length - 1;
+            int close = FindClosingBrace(code, open);
+            if (close < 0)
+                return false;
+
+            bodyStart = open + 1;
+            branch = code.Substring(bodyStart, close - bodyStart);
+            normalStartup = code.Substring(close + 1);
+            return true;
+        }
+
+        internal static int FindClosingBrace(string code, int open)
+        {
+            int depth = 0;
+
+            for (int i = open; i < code.Length; i++)
+            {
+                if (code[i] == '{')
+                    depth++;
+                else if (code[i] == '}' && --depth == 0)
+                    return i;
+            }
+
+            return -1;
+        }
+
         private static bool HasGuardedHardwareRead(string main)
+        {
+            if (!TryGetRegistrationBranch(
+                main, out string branch, out string normalStartup, out _))
+            {
+                return false;
+            }
+
+            return !Regex.IsMatch(
+                       branch,
+                       @"\b(?:TelescopeHardware|ApplyLoggingLevelToLocalServer)\b")
+                   && HasRegistrationEarlyReturn(main)
+                   && HasNormalGuardedHardwareRead(normalStartup);
+        }
+
+        private static bool HasNormalGuardedHardwareRead(string main)
         {
             // Require the opening brace to belong directly to the if.
             // A semicolon between the condition and brace is rejected.
@@ -113,9 +182,38 @@ namespace MTS3.Ascom.Telescope.Tests
 
         private static bool HasRegistrationEarlyReturn(string main)
         {
-            return Regex.IsMatch(
-                main,
-                @"if\s*\(\s*!ProcessArguments\(args\)\s*\)\s*return\s*;");
+            if (!TryGetRegistrationBranch(
+                main, out string branch, out _, out _))
+            {
+                return false;
+            }
+
+            Match tryHeader = Regex.Match(
+                branch,
+                @"\A\s*Environment\.ExitCode\s*=\s*1\s*;\s*try\s*\{");
+
+            if (!tryHeader.Success)
+                return false;
+
+            int open = tryHeader.Index + tryHeader.Length - 1;
+            int close = FindClosingBrace(branch, open);
+            if (close < 0)
+                return false;
+
+            string tryBody = branch.Substring(open + 1, close - open - 1);
+
+            return Regex.Matches(
+                       tryBody,
+                       @"\bProcessArguments\s*\(\s*args\s*\)").Count == 1
+                   && Regex.IsMatch(
+                       tryBody,
+                       @"\bProcessArguments\s*\(\s*args\s*\)\s*;\s*\z")
+                   && Regex.IsMatch(
+                       branch,
+                       @"\bfinally\s*\{\s*" +
+                       @"TryDisposeRegistrationLogger\s*\(\s*\(\s*\)\s*=>\s*" +
+                       @"TL\s*\?\.\s*Dispose\s*\(\s*\)\s*\)\s*;" +
+                       @"\s*\}\s*return\s*;\s*\z");
         }
 
         [Fact]
@@ -142,39 +240,62 @@ namespace MTS3.Ascom.Telescope.Tests
         public void Main_GuardRejectsStraySemicolon()
         {
             string main = ReadMain();
-
             Assert.True(HasGuardedHardwareRead(main));
 
-            Regex guard = new Regex(
-                @"if\s*\(\s*!IsRegistrationOrUnregistrationCommand\(args\)\s*\)\s*\{");
+            // Cover both the registration branch and the
+            // normal-startup hardware guard.
+            string[] patterns =
+            {
+                @"if\s*\(\s*registrationOrUnregistrationCommand\s*\)\s*\{",
+                @"if\s*\(\s*!IsRegistrationOrUnregistrationCommand\(args\)\s*\)\s*\{"
+            };
 
-            string broken = guard.Replace(
-                main,
-                match => match.Value.Substring(0, match.Value.Length - 1) + ";{",
-                1);
+            foreach (string pattern in patterns)
+            {
+                var guard = new Regex(pattern);
+                Assert.Single(guard.Matches(main).Cast<Match>());
 
-            Assert.NotEqual(main, broken);
-            Assert.False(
-                HasGuardedHardwareRead(broken),
-                "A stray semicolon must invalidate the guard.");
+                string broken = guard.Replace(
+                    main,
+                    match => match.Value.Substring(
+                        0, match.Value.Length - 1) + ";{",
+                    1);
+
+                Assert.NotEqual(main, broken);
+                Assert.False(
+                    HasGuardedHardwareRead(broken),
+                    "A stray semicolon must invalidate either guard.");
+            }
         }
 
         [Fact]
         public void Main_DispatchRejectsMissingEarlyReturn()
         {
             string main = ReadMain();
-
             Assert.True(HasRegistrationEarlyReturn(main));
 
-            string broken = Regex.Replace(
-                main,
-                @"if\s*\(\s*!ProcessArguments\(args\)\s*\)\s*return\s*;",
-                "ProcessArguments(args);");
+            Assert.True(TryGetRegistrationBranch(
+                main, out string branch, out string normalBefore,
+                out int bodyStart));
+
+            Match finalReturn = Regex.Match(branch, @"\breturn\s*;\s*\z");
+            Assert.True(finalReturn.Success);
+
+            // Remove only the registration branch's terminal return.
+            string broken = main.Remove(
+                bodyStart + finalReturn.Index,
+                finalReturn.Length);
 
             Assert.NotEqual(main, broken);
+
+            Assert.True(TryGetRegistrationBranch(
+                broken, out _, out string normalAfter, out _));
+            Assert.Equal(normalBefore, normalAfter);
+
             Assert.False(
                 HasRegistrationEarlyReturn(broken),
-                "Missing early return must be detected.");
+                "Removing the registration branch's terminal return " +
+                "must be detected even when normal startup is unchanged.");
         }
     }
 }

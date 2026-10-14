@@ -1441,16 +1441,88 @@ namespace MTS3.Ascom.Telescope.Tests
             string source = ReadLocalServerSource();
             int start = source.IndexOf(
                 "static void Main(string[] args)", StringComparison.Ordinal);
-            int end = source.IndexOf(
-                "private static bool PopulateListOfAscomDrivers(",
-                start, StringComparison.Ordinal);
 
-            Assert.True(start >= 0 && end > start);
-            string main = source.Substring(start, end - start);
+            Assert.True(start >= 0, "Main not found.");
 
-            Assert.Matches(
-                @"if\s*\(\s*!PopulateListOfAscomDrivers\(\)\s*\)\s*\{\s*if\s*\(\s*IsRegistrationOrUnregistrationCommand\(args\)\s*\)\s*\{\s*Environment\.ExitCode\s*=\s*1\s*;\s*\}\s*return\s*;\s*\}",
-                main);
+            Assert.True(
+                LocalServerRegistrationStartupTests.TryGetRegistrationBranch(
+                    source.Substring(start),
+                    out string branch, out _, out _));
+
+            Assert.True(HasFailClosedDiscovery(branch));
+
+            // Mutation 1: reject a default success code.
+            var initialExitCode = new System.Text.RegularExpressions.Regex(
+                @"\A\s*Environment\.ExitCode\s*=\s*1\s*;");
+
+            string successDefault = initialExitCode.Replace(
+                branch, "Environment.ExitCode = 0;", 1);
+
+            Assert.NotEqual(branch, successDefault);
+            Assert.False(HasFailClosedDiscovery(successDefault));
+
+            // Mutation 2: discovery failure must stop dispatch.
+            var discoveryExit = new System.Text.RegularExpressions.Regex(
+                @"\bif\s*\(\s*!PopulateListOfAscomDrivers\s*\(\s*\)\s*\)" +
+                @"\s*return\s*;");
+
+            Assert.Single(
+                System.Linq.Enumerable.Cast<System.Text.RegularExpressions.Match>(
+                    discoveryExit.Matches(branch)));
+
+            string missingReturn = discoveryExit.Replace(
+                branch, "if (!PopulateListOfAscomDrivers()) { }", 1);
+
+            Assert.NotEqual(branch, missingReturn);
+            Assert.False(HasFailClosedDiscovery(missingReturn));
+        }
+
+        private static bool HasFailClosedDiscovery(string branch)
+        {
+            var header = System.Text.RegularExpressions.Regex.Match(
+                branch,
+                @"\A\s*Environment\.ExitCode\s*=\s*1\s*;\s*try\s*\{");
+
+            if (!header.Success)
+                return false;
+
+            int open = header.Index + header.Length - 1;
+            int close =
+                LocalServerRegistrationStartupTests.FindClosingBrace(
+                    branch, open);
+
+            if (close < 0)
+                return false;
+
+            string tryBody = branch.Substring(open + 1, close - open - 1);
+
+            var discovery = System.Text.RegularExpressions.Regex.Match(
+                tryBody,
+                @"\bif\s*\(\s*!PopulateListOfAscomDrivers\s*\(\s*\)\s*\)" +
+                @"\s*return\s*;");
+
+            var dispatch = System.Text.RegularExpressions.Regex.Match(
+                tryBody,
+                @"\bProcessArguments\s*\(\s*args\s*\)\s*;\s*\z");
+
+            if (!discovery.Success || !dispatch.Success ||
+                discovery.Index + discovery.Length > dispatch.Index)
+            {
+                return false;
+            }
+
+            if (System.Text.RegularExpressions.Regex.Matches(
+                    tryBody, @"\bPopulateListOfAscomDrivers\s*\(").Count != 1 ||
+                System.Text.RegularExpressions.Regex.Matches(
+                    tryBody, @"\bProcessArguments\s*\(").Count != 1)
+            {
+                return false;
+            }
+
+            string beforeDiscovery = tryBody.Substring(0, discovery.Index);
+
+            return !System.Text.RegularExpressions.Regex.IsMatch(
+                beforeDiscovery, @"\bEnvironment\s*\.\s*ExitCode\b");
         }
 
 
