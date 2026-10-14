@@ -245,4 +245,4 @@ subject to their respective license terms.
 
 ## Project status
 
-Version 1.2.0 is being prepared for its first public release.
+Version 1.2.1 is being prepared for its first public release.
