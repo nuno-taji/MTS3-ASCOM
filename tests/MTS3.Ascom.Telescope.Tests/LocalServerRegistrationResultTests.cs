@@ -1652,6 +1652,54 @@ namespace MTS3.Ascom.Telescope.Tests
             Assert.Equal(1, calls);
         }
 
+        [Fact]
+        public void IsAdministrator_ProtectsDiagnosticWithoutChangingRoleCheck()
+        {
+            string source = ReadLocalServerSource();
+
+            int start = source.IndexOf(
+                "private static bool IsAdministrator",
+                StringComparison.Ordinal);
+
+            Assert.True(start >= 0, "IsAdministrator property not found.");
+
+            int end = source.IndexOf(
+                "private static bool ElevateRegistration()",
+                start, StringComparison.Ordinal);
+
+            Assert.True(end > start, "IsAdministrator property end not found.");
+
+            string property = source.Substring(start, end - start);
+
+            // The permission check must remain outside diagnostic protection.
+            string expected =
+                @"\bget\s*\{\s*" +
+                @"WindowsIdentity\s+userIdentity\s*=\s*" +
+                @"WindowsIdentity\.GetCurrent\s*\(\s*\)\s*;\s*" +
+                @"WindowsPrincipal\s+userPrincipal\s*=\s*" +
+                @"new\s+WindowsPrincipal\s*\(\s*userIdentity\s*\)\s*;\s*" +
+                @"bool\s+isAdministrator\s*=\s*" +
+                @"userPrincipal\.IsInRole\s*\(\s*" +
+                @"WindowsBuiltInRole\.Administrator\s*\)\s*;\s*" +
+                @"TryRegistrationDiagnostic\s*\(\s*\(\s*\)\s*=>\s*" +
+                @"TL\s*\?\.\s*LogMessage\s*\(\s*""IsAdministrator""\s*,\s*" +
+                @"isAdministrator\.ToString\s*\(\s*\)\s*\)\s*\)\s*;\s*" +
+                @"return\s+isAdministrator\s*;\s*\}";
+
+            Assert.Matches(expected, property);
+
+            // A direct unguarded logging call must be rejected.
+            string broken = System.Text.RegularExpressions.Regex.Replace(
+                property,
+                @"TryRegistrationDiagnostic\s*\(\s*\(\s*\)\s*=>\s*" +
+                @"TL\s*\?\.\s*LogMessage\s*\(\s*""IsAdministrator""\s*,\s*" +
+                @"isAdministrator\.ToString\s*\(\s*\)\s*\)\s*\)\s*;",
+                "TL.LogMessage(\"IsAdministrator\", isAdministrator.ToString());");
+
+            Assert.NotEqual(property, broken);
+            Assert.DoesNotMatch(expected, broken);
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

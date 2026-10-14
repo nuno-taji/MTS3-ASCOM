@@ -1640,7 +1640,8 @@ namespace ASCOM.LocalServer
                 WindowsPrincipal userPrincipal = new WindowsPrincipal(userIdentity);
                 bool isAdministrator = userPrincipal.IsInRole(WindowsBuiltInRole.Administrator);
 
-                TL.LogMessage("IsAdministrator", isAdministrator.ToString());
+                TryRegistrationDiagnostic(
+                    () => TL?.LogMessage("IsAdministrator", isAdministrator.ToString()));
                 return isAdministrator;
             }
         }
